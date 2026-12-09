@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .flver.decode import inflate
 from .flver.reader import read_flver
-from .scene.armature import create_armature
+from .scene.armature import create_armature, node_world_matrices
 from .scene.mesh import create_mesh
 
 
@@ -40,6 +40,7 @@ def import_flver(file_path, z_up=True, connect_bones=False):
         armature = create_armature(base_name, collection, flver_data, z_up, connect_bones)
 
     # Create meshes
+    node_worlds = node_world_matrices(flver_data.bones)
     for mesh_index, (flver_mesh, inflated_mesh) in enumerate(zip(flver_data.meshes, inflated_meshes)):
         if inflated_mesh is None:
             continue
@@ -51,7 +52,8 @@ def import_flver(file_path, z_up=True, connect_bones=False):
             flver_mesh,
             inflated_mesh,
             armature,
-            z_up
+            z_up,
+            node_worlds
         )
         # Ties the object to its FLVER mesh; names repeat when meshes share a material
         obj['flver_mesh_index'] = mesh_index

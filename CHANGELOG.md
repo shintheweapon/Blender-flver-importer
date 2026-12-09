@@ -26,6 +26,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   files do not link that way, and the bones it missed were left without length and deleted by Blender
 - Node scale is applied to bone positions
 - Weights of nodes with the same name land on the right bone
+- Static meshes (FLVER Dynamic = 0, such as rigid weapon and armour parts) are placed where the game draws them: each
+  vertex is moved by the world matrix of the node its normal W names, and follows that node fully (its first bone index
+  when W is out of range); they were left at their node-local positions and unbound
 - No bone is left without length (Blender deletes such bones), also when Connect Child Bones meets a child on its
   parent's position
 - A FLVER file that is cut short no longer hangs Blender; it is reported as ending early

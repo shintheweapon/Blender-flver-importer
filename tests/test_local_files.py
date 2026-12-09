@@ -5,6 +5,7 @@ import os
 import unittest
 
 import bpy
+from mathutils import Vector
 
 import helpers
 import oracle
@@ -110,6 +111,24 @@ class BoneLocalTests(unittest.TestCase):
                 if expected and {obj.vertex_groups[g.group].name for g in vertex.groups if g.weight > 0} != expected:
                     wrong += 1
         self.assertEqual(wrong, 0)
+        # Positions: a static mesh's vertex moved by its node's world matrix, a skinned one as stored;
+        # a static vertex follows its node fully
+        misplaced, unbound = 0, 0
+        worlds = [oracle.node_world(n) for n in data['nodes']]
+        for index, mesh in oracle.drawable_meshes(data):
+            obj = objects[index]
+            for j, vertex in enumerate(obj.data.vertices):
+                p = Vector(mesh['position'][j])
+                if not mesh['dynamic']:
+                    w = mesh['normal_w'][j]
+                    node = w if 0 <= w < len(worlds) else mesh['bone_indices'][j][0]
+                    p = worlds[node] @ p
+                    groups = [(obj.vertex_groups[g.group].name, g.weight) for g in vertex.groups if g.weight > 0]
+                    if groups != [(names[node], 1.0)]:
+                        unbound += 1
+                if (vertex.co - oracle.map_point('Z_UP', p)).length > 1e-4:
+                    misplaced += 1
+        self.assertEqual((misplaced, unbound), (0, 0))
 
     def test_every_role(self):
         for role in ROLES:

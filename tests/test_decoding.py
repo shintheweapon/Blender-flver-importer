@@ -285,5 +285,36 @@ class BoneTests(ImportCase):
             self.assertEqual(groups, [bone_names[owner]], f'vertex {vertex.index}')
 
 
+def static_owner(mesh, vertex_index, node_count):
+    """The node a static-mesh vertex belongs to: its normal W, else its first bone index."""
+    w = mesh['normal_w'][vertex_index]
+    return w if 0 <= w < node_count else mesh['bone_indices'][vertex_index][0]
+
+
+class StaticMeshTests(ImportCase):
+    """static: a mesh with Dynamic = 0; each vertex sits in the space of the node its normal W names."""
+
+    def test_vertices_sit_in_their_nodes_world_space(self):
+        data = oracle.load_fixture('static')
+        mesh = data['meshes'][0]
+        self.import_fixtures('static')
+        obj = self.meshes()[0]
+        for j, vertex in enumerate(obj.data.vertices):
+            node = data['nodes'][static_owner(mesh, j, len(data['nodes']))]
+            expected = oracle.map_point(self.option, oracle.node_world(node) @ Vector(mesh['position'][j]))
+            self.assertTrue(close(vertex.co, expected), f'vertex {j}: {tuple(vertex.co)} != {tuple(expected)}')
+
+    def test_each_vertex_is_bound_fully_to_its_node(self):
+        data = oracle.load_fixture('static')
+        mesh = data['meshes'][0]
+        self.import_fixtures('static')
+        obj = self.meshes()[0]
+        armature = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+        names = [b.name for b in oracle.bones_by_node(armature)]
+        for j, vertex in enumerate(obj.data.vertices):
+            groups = [(obj.vertex_groups[g.group].name, g.weight) for g in vertex.groups if g.weight > 0]
+            self.assertEqual(groups, [(names[static_owner(mesh, j, len(names))], 1.0)], f'vertex {j}')
+
+
 if __name__ == '__main__':
     unittest.main()
