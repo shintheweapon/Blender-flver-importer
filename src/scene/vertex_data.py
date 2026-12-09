@@ -1,4 +1,4 @@
-# Writes a mesh's per-vertex data beside positions and weights: UV maps and attributes
+# Writes a mesh's per-vertex data beside positions and weights: UV maps, colours and attributes
 
 from array import array
 
@@ -44,3 +44,30 @@ def add_uv_sets(mesh, uv_sets):
         else:
             attribute = mesh.attributes.new(uv_attribute_name(number), 'FLOAT2', 'POINT')
             attribute.data.foreach_set('vector', [c for uv in flipped for c in uv])
+
+
+def colour_name(number):
+    """The name of the colour attribute for colour set ``number`` (from 0): Color, Color.001, ..."""
+    return 'Color' if number == 0 else f'Color.{number:03d}'
+
+
+def add_colours(mesh, colour_sets):
+    """
+    Write every colour set of a mesh as a per-vertex FLOAT_COLOR attribute.
+
+    Values are stored as read, with no colour-space change. The first set is
+    the active and the render colour.
+
+    Parameters
+    ----------
+    mesh : bpy.types.Mesh
+        The mesh, with its vertices.
+    colour_sets : list of list of tuple
+        Per set, per vertex ``(r, g, b, a)`` as decoded.
+    """
+    for number, colour_set in enumerate(colour_sets):
+        attribute = mesh.color_attributes.new(colour_name(number), 'FLOAT_COLOR', 'POINT')
+        attribute.data.foreach_set('color', [c for colour in colour_set for c in colour])
+        if number == 0:
+            mesh.color_attributes.active_color = attribute
+            mesh.color_attributes.render_color_index = mesh.color_attributes.active_color_index

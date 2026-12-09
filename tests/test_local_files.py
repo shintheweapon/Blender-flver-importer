@@ -184,6 +184,27 @@ class VertexDataLocalTests(unittest.TestCase):
             if flat_f32(got) != flat_f32(expected):
                 wrong.append(f'mesh {index}: UV set {number}')
 
+    @staticmethod
+    def point_values(attribute, field, width):
+        """A POINT attribute's values, ``width`` numbers per vertex, as tuples."""
+        stored = [0.0] * (width * len(attribute.data))
+        attribute.data.foreach_get(field, stored)
+        return [tuple(stored[k:k + width]) for k in range(0, len(stored), width)]
+
+    def check_colours(self, obj, mesh, wrong):
+        """Each colour set as a POINT FLOAT_COLOR attribute Color, Color.001 ..., values as read."""
+        index = obj['flver_mesh_index']
+        colours = obj.data.color_attributes
+        if len(colours) != len(mesh['colors']):
+            wrong.append(f'mesh {index}: {len(colours)} colour attributes for {len(mesh["colors"])} sets')
+            return
+        for number, expected in enumerate(mesh['colors']):
+            attribute = colours[number]
+            if (attribute.data_type, attribute.domain) != ('FLOAT_COLOR', 'POINT'):
+                wrong.append(f'mesh {index}: colour set {number} is {attribute.data_type} {attribute.domain}')
+            elif flat_f32(self.point_values(attribute, 'color', 4)) != flat_f32(expected):
+                wrong.append(f'mesh {index}: colour set {number}')
+
     def check_role(self, role):
         path = helpers.local_path(role)
         data = oracle.load_local(role)
@@ -196,6 +217,7 @@ class VertexDataLocalTests(unittest.TestCase):
         wrong = []
         for index, mesh in oracle.drawable_meshes(data):
             self.check_uv_sets(objects[index], mesh, wrong)
+            self.check_colours(objects[index], mesh, wrong)
         self.assertEqual(wrong, [])
 
     def test_every_role(self):

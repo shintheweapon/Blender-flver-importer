@@ -7,7 +7,7 @@ from bpy.app.translations import pgettext
 
 from .armature import bone_names_by_node
 from .axes import convert_coordinates
-from .vertex_data import add_uv_sets
+from .vertex_data import add_colours, add_uv_sets
 from ..flver.model import Mesh
 
 # The last FLVER version whose vertex bone indices point into a mesh palette
@@ -123,5 +123,6 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
 
     mesh.polygons.foreach_set('use_smooth', [True] * len(mesh.polygons))
     add_uv_sets(mesh, inflated_mesh.vertices.uv_sets)
+    add_colours(mesh, inflated_mesh.vertices.colors)
     mesh.update()
     return obj

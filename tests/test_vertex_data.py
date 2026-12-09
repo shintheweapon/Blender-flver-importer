@@ -64,5 +64,39 @@ class UvSetYUpTests(UvSetTests):
     option = 'Y_UP'
 
 
+def colour_names(count):
+    """The colour attribute names an import gives ``count`` colour sets, written out apart from the add-on."""
+    return ['Color'] + [f'Color.{n:03d}' for n in range(1, count)]
+
+
+class ColourTests(ImportCase):
+    """vertex_data: mesh 0 has 2 colour sets, mesh 1 one; layouts mesh 0 has none."""
+
+    def test_each_set_is_a_point_colour_attribute_with_the_values_as_read(self):
+        data = oracle.load_fixture('vertex_data')
+        self.import_fixtures('vertex_data')
+        objects = self.meshes()
+        for index, mesh in enumerate(data['meshes']):
+            colours = objects[index].data.color_attributes
+            self.assertEqual([c.name for c in colours], colour_names(len(mesh['colors'])), f'mesh {index}')
+            for name, expected in zip(colour_names(len(mesh['colors'])), mesh['colors']):
+                attribute = colours[name]
+                self.assertEqual((attribute.data_type, attribute.domain), ('FLOAT_COLOR', 'POINT'), name)
+                self.assertEqual([as_float32(c.color) for c in attribute.data],
+                                 [as_float32(c) for c in expected], f'mesh {index} {name}')
+
+    def test_the_first_set_is_the_active_and_the_render_colour(self):
+        self.import_fixtures('vertex_data')
+        colours = self.meshes()[0].data.color_attributes
+        self.assertEqual(colours.active_color_name, 'Color')
+        self.assertEqual(colours.default_color_name, 'Color')
+
+    def test_a_mesh_without_colour_sets_has_no_colour_attribute(self):
+        data = oracle.load_fixture('layouts')
+        self.assertEqual(data['meshes'][0]['colors'], [])
+        self.import_fixtures('layouts')
+        self.assertEqual(len(self.meshes()[0].data.color_attributes), 0)
+
+
 if __name__ == '__main__':
     unittest.main()
