@@ -8,5 +8,11 @@ build.local.txt
 __pycache__/
 *.pyc
 
-# This machine's paths to local test files (see tests/helpers.py)
+# This machine's paths to local test files (see tests/helpers.py), and the oracle's
+# readings of them (tests/make_oracle.py)
 tests/local_paths.json
+tests/local_oracle/
+
+# The oracle's build output (tests/oracle)
+tests/oracle/bin/
+tests/oracle/obj/

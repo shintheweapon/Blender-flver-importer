@@ -1,0 +1,176 @@
+# Imports real game and mod files listed in tests/local_paths.json (git-ignored); each test skips
+# when its file or its oracle reading (tests/make_oracle.py local) is missing on this machine.
+
+import os
+import unittest
+
+import bpy
+from mathutils import Vector
+
+import helpers
+import oracle
+import src
+from src.flver.decode import inflate
+from src.flver.reader import read_flver
+
+
+class CrashTests(unittest.TestCase):
+    """Files whose meshes are only degenerate triangles; such a mesh crashed Blender."""
+
+    def check_imports_without_crashing(self, role):
+        path = helpers.local_path(role)
+        data = oracle.load_local(role)
+        if path is None or data is None:
+            self.skipTest(f'no "{role}" file or oracle reading on this machine')
+        result = helpers.import_in_child_blender(path)
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        self.assertIn(f'MESHES {len(oracle.drawable_meshes(data))}', result.stdout)
+
+    def test_mod_with_hidden_meshes(self):
+        self.check_imports_without_crashing('mod_crash')
+
+    def test_sekiro_folder_file_with_degenerate_meshes(self):
+        self.check_imports_without_crashing('sk_static_degenerate')
+
+
+def f32(values):
+    """Each value as float32, for exact comparison with the oracle."""
+    return [oracle.float32(v) for v in values]
+
+
+# Every local role; 'souls_formats_project' in local_paths.json is a setting, not a file
+ROLES = ['weapon', 'body', 'bb_body', 'static', 'half4_uv', 'byte4_uv', 'nr_ushort2', 'sk_static_degenerate',
+         'mod_crash']
+
+
+class DecodeLocalTests(unittest.TestCase):
+    """The decoder's vertex data against SoulsFormats', mesh by mesh, for every mesh that is drawn."""
+
+    def check_role(self, role):
+        path = helpers.local_path(role)
+        data = oracle.load_local(role)
+        if path is None or data is None:
+            self.skipTest(f'no "{role}" file or oracle reading on this machine')
+        inflated = inflate(read_flver(path))
+        wrong = []
+        for index, expected in oracle.drawable_meshes(data):
+            v = inflated[index].vertices
+            checks = {
+                'position': ([f32(p) for p in v.positions], [f32(p) for p in expected['position']]),
+                'normal': ([f32(n) + [w] for n, w in zip(v.normals, v.normal_w)],
+                           [f32(n) + [w] for n, w in zip(expected['normal'], expected['normal_w'])]),
+                'uv sets': ([[f32(uv) for uv in s] for s in v.uv_sets], [[f32(uv) for uv in s] for s in expected['uvs']]),
+            }
+            if all(w is not None for w in v.bone_weights):
+                checks['bone weights'] = ([f32(w) for w in v.bone_weights], [f32(w) for w in expected['bone_weights']])
+                checks['bone indices'] = ([list(i) for i in v.bone_indices], expected['bone_indices'])
+            for what, (got, want) in checks.items():
+                if got != want:
+                    wrong.append(f'mesh {index} {what}')
+        self.assertEqual(wrong, [])
+
+    def test_every_role(self):
+        for role in ROLES:
+            with self.subTest(role=role):
+                self.check_role(role)
+
+
+class BoneLocalTests(unittest.TestCase):
+    """Every node becomes a bone, with its head at the node's world position (Z-up)."""
+
+    def setUp(self):
+        helpers.new_scene()
+        src.register()
+
+    def tearDown(self):
+        src.unregister()
+
+    def check_role(self, role):
+        path = helpers.local_path(role)
+        data = oracle.load_local(role)
+        if path is None or data is None:
+            self.skipTest(f'no "{role}" file or oracle reading on this machine')
+        helpers.new_scene()
+        folder, name = os.path.split(path)
+        bpy.ops.import_scene.flver(directory=folder, files=[{'name': name}], coordinate_system='Z_UP')
+        armature = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+        self.assertEqual(len(armature.data.bones), len(data['nodes']))
+        far = [bone.name for bone, node in zip(oracle.bones_by_node(armature), data['nodes'])
+               if (bone.head_local - oracle.map_point('Z_UP', oracle.node_world(node).translation)).length > 1e-4]
+        self.assertEqual(far, [])
+        # Skinned vertices: the weighted groups are the bones of the oracle's bone indices; a vertex whose
+        # weights are all zero follows its normal W node (else its first bone index) fully
+        names = [b.name for b in oracle.bones_by_node(armature)]
+        objects = oracle.by_index(o for o in bpy.data.objects if o.type == 'MESH')
+        wrong, zero_weight = 0, 0
+        for index, mesh in oracle.drawable_meshes(data):
+            if not mesh['dynamic'] or data['version'] <= 0x20010:
+                continue
+            obj = objects[index]
+            for j, vertex in enumerate(obj.data.vertices):
+                indices, weights = mesh['bone_indices'][j], mesh['bone_weights'][j]
+                expected = {names[i] for i, w in zip(indices, weights) if w > 0}
+                if not expected:
+                    zero_weight += 1
+                    w = mesh['normal_w'][j]
+                    expected = {names[w if 0 <= w < len(names) else indices[0]]}
+                if {obj.vertex_groups[g.group].name for g in vertex.groups if g.weight > 0} != expected:
+                    wrong += 1
+        self.assertEqual(wrong, 0, f'{zero_weight} vertices with all-zero weights')
+        # Positions: a static mesh's vertex moved by its node's world matrix, a skinned one as stored;
+        # a static vertex follows its node fully
+        misplaced, unbound = 0, 0
+        worlds = [oracle.node_world(n) for n in data['nodes']]
+        for index, mesh in oracle.drawable_meshes(data):
+            obj = objects[index]
+            for j, vertex in enumerate(obj.data.vertices):
+                p = Vector(mesh['position'][j])
+                if not mesh['dynamic']:
+                    w = mesh['normal_w'][j]
+                    node = w if 0 <= w < len(worlds) else mesh['bone_indices'][j][0]
+                    p = worlds[node] @ p
+                    groups = [(obj.vertex_groups[g.group].name, g.weight) for g in vertex.groups if g.weight > 0]
+                    if groups != [(names[node], 1.0)]:
+                        unbound += 1
+                if (vertex.co - oracle.map_point('Z_UP', p)).length > 1e-4:
+                    misplaced += 1
+        self.assertEqual((misplaced, unbound), (0, 0))
+
+    def test_every_role(self):
+        for role in ROLES:
+            with self.subTest(role=role):
+                self.check_role(role)
+
+
+class WindingLocalTests(unittest.TestCase):
+    """Faces point the way the file's normals do, in both options (see oracle.winding_mismatches)."""
+
+    def setUp(self):
+        src.register()
+
+    def tearDown(self):
+        src.unregister()
+
+    def check(self, option):
+        for role in ROLES:
+            with self.subTest(role=role, option=option):
+                path = helpers.local_path(role)
+                data = oracle.load_local(role)
+                if path is None or data is None:
+                    self.skipTest(f'no "{role}" file or oracle reading on this machine')
+                helpers.new_scene()
+                folder, name = os.path.split(path)
+                bpy.ops.import_scene.flver(directory=folder, files=[{'name': name}], coordinate_system=option)
+                objects = oracle.by_index(o for o in bpy.data.objects if o.type == 'MESH')
+                mismatches, checked = oracle.winding_mismatches(data, objects, option)
+                self.assertEqual(mismatches, 0, f'{mismatches} of {checked} faces')
+
+    def test_z_up(self):
+        self.check('Z_UP')
+
+    def test_y_up(self):
+        self.check('Y_UP')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -5,10 +5,48 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Each imported mesh object has a `flver_mesh_index` custom property: the index of its mesh in the FLVER file
+- Each bone has a `flver_node_index` custom property: the index of its node in the FLVER file (Blender keeps its own
+  bone order)
+
 ### Fixed
+- Meshes made only of degenerate triangles (a vertex repeated, as some mods use to hide a mesh) crashed Blender; such
+  triangles are now dropped, and a mesh left with none is skipped with a line in the console
+- The main face set of each mesh is the one with no flags; LOD and motion-blur copies, including LodLevelEx ones, no
+  longer take its place or stop the import
+- Triangle strips restart at index 0xFFFF, as in the game files
+- A mesh whose position is stored in more than one vertex buffer no longer gets each vertex twice (half of them loose)
+- Each UV member of a mesh is its own UV set; the UV layer holds set 0
+- Vertex members decode as SoulsFormats reads them: Half2 and Half4 UVs (packed integers, not half floats), Color,
+  UByte4 and Byte4 UVs, UShort2 bone indices, Color and Short4 bone weights, and Float4 positions were read wrongly
+- Half2 and Half4 members had the wrong size, which put any member after them at the wrong place
+- Packed UVs use the larger scale from FLVER version 0x2000E, as SoulsFormats does (was 0x2000F)
+- Every node becomes a bone: bones were placed by walking child and sibling links from the first node, which most
+  files do not link that way, and the bones it missed were left without length and deleted by Blender
+- Node scale is applied to bone positions
+- Weights of nodes with the same name land on the right bone
+- Static meshes (FLVER Dynamic = 0, such as rigid weapon and armour parts) are placed where the game draws them: each
+  vertex is moved by the world matrix of the node its normal W names, and follows that node fully (its first bone index
+  when W is out of range); they were left at their node-local positions and unbound
+- A skinned vertex whose bone weights are all zero follows its normal W node fully (its first bone index when W is
+  out of range), as Aqua's converter does, instead of following no bone
+- In FLVER version 0x20010 and older, vertex bone indices go through the mesh's own bone list; newer versions keep
+  using them as node indices (see Known limits in the README)
+- A mesh's bone list is read with its stored count (an empty count no longer reads unrelated data)
+- No bone is left without length (Blender deletes such bones), also when Connect Child Bones meets a child on its
+  parent's position
+- A FLVER file that is cut short no longer hangs Blender; it is reported as ending early
+- When one of several chosen files fails to import, the failure is reported with the file's name and the other files
+  still import
+- An import called from a script with only `filepath` set imports that file
+- A SpeedTree FLVER is refused with a message naming the file, instead of an error trace
 - Simplified Chinese UI: the Coordinate System option shows the add-on's 坐标系 instead of Blender's own 坐标系统
 
 ### Changed
+- The Y-up option is now **Y-up (Z mirrored)**: it keeps Y up and negates Z, so the model is the right way round and
+  its faces point outwards (as in glTF, facing +Z). Before, it kept the file's coordinates unchanged, which in Blender
+  gave a mirror image with its faces pointing inwards
 - Maintainer is now shintheweapon
 - The source moved into `src/`, with a build script (`build.ps1`) and a test suite (`tests/`)
 - The release zip is named `io_import_flver-<version>.zip` (was `io_import_flver_vX.X.X.zip`)

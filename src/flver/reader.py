@@ -1,6 +1,12 @@
+import os
 import struct
 from collections import deque
-from . import flver
+from . import model as flver
+from .errors import FlverError
+from .. import messages
+
+# The header's SpecialModifier value of SpeedTree models, which use their own vertex layouts
+SPEEDTREE_MODIFIER = -32768
 
 class StructReader:
     def __init__(self, fp):
@@ -57,6 +63,9 @@ class StructReader:
             char = self.fp.read(len(terminator))
             if char == terminator:
                 break
+            if len(char) < len(terminator):
+                # The end of the file before the string's end: a cut-short or broken file
+                raise FlverError(messages.FILE_ENDS_EARLY)
             raw_string.extend(char)
         result = raw_string.decode(encoding=encoding)
         if offset is not None:
@@ -181,14 +190,8 @@ def read_mesh(reader):
     assert vertex_buffer_count >= 1  # At least 1 vertex buffer required
     vertex_buffer_offset = data.popleft()  # I
 
-    # For newer versions (Elden Ring Nightreign+), use actual bone_count from file
-    # For older versions (DS3), the raw value may be 0, so use default_bone_index as workaround
-    if bone_count_raw > 0:
-        bone_count = bone_count_raw
-    else:
-        bone_count = default_bone_index
-
-    bone_indices = reader.read_struct("I" * bone_count, bone_offset)
+    # The mesh's bone palette; empty in most files (SoulsFormats reads BoneCount entries)
+    bone_indices = reader.read_struct("i" * bone_count_raw, bone_offset)
     index_buffer_indices = reader.read_struct("I" * index_buffer_count,
                                               index_buffer_offset)
     vertex_buffer_indices = reader.read_struct("I" * vertex_buffer_count,
@@ -239,6 +242,7 @@ def read_index_buffer(reader, header, data_offset):
                                      data_offset + indices_offset)
 
     return flver.IndexBuffer(
+        flags=detail_binary_flags,
         detail_flags=detail_flags,
         primitive_mode=primitive_mode,
         backface_visibility=backface_visibility,
@@ -401,6 +405,13 @@ def read_flver(file_name):
         data.popleft()  # I - reserved, can be non-zero in newer versions
         data.popleft()  # I - reserved, can be non-zero in newer versions
         unk68 = data.popleft()  # I
+        if version >= 0x20014:
+            # Two int16 here: Unk68, then SpecialModifier (-32768 marks SpeedTree models)
+            unk68, special_modifier = struct.unpack(
+                ('<' if endianness == flver.Endianness.LITTLE else '>') + 'hh',
+                struct.pack(('<' if endianness == flver.Endianness.LITTLE else '>') + 'I', unk68))
+            if special_modifier == SPEEDTREE_MODIFIER:
+                raise FlverError(messages.SPEEDTREE, name=os.path.basename(str(file_name)))
         assert unk68 in {0, 1, 2, 3, 4, 5}  # Added 5 for newer versions
         data.popleft()  # I - reserved
         data.popleft()  # I - reserved

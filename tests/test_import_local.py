@@ -22,7 +22,7 @@ class WeaponImportTests(unittest.TestCase):
     def tearDown(self):
         src.unregister()
 
-    def test_one_armature_and_six_meshes_in_a_collection_named_after_the_file(self):
+    def test_one_armature_with_every_node_and_six_meshes_in_a_collection_named_after_the_file(self):
         folder, name = os.path.split(self.path)
         result = bpy.ops.import_scene.flver(directory=folder, files=[{'name': name}])
         self.assertEqual(result, {'FINISHED'})
@@ -30,9 +30,10 @@ class WeaponImportTests(unittest.TestCase):
         collection = bpy.data.collections[stem]
         armatures = [o for o in collection.objects if o.type == 'ARMATURE']
         meshes = [o for o in collection.objects if o.type == 'MESH']
-        # SoulsFormats reads 6 meshes in this file; the armature keeps 3 bones
+        # SoulsFormats reads 6 meshes and 36 nodes (all roots) in this file. Before the bone fix
+        # the importer kept 3 bones, and this test held that count; it now holds the file's.
         self.assertEqual(len(armatures), 1)
-        self.assertEqual(len(armatures[0].data.bones), 3)
+        self.assertEqual(len(armatures[0].data.bones), 36)
         self.assertEqual(len(meshes), 6)
 
 

@@ -1,0 +1,226 @@
+# The tests' reference: SoulsFormats' reading of each FLVER, as JSON written by tests/oracle (C#).
+# The axis maps and the degenerate-triangle rule are written out here, apart from the add-on's code,
+# so the tests check the add-on against an independent statement of each rule.
+
+import json
+import os
+from typing import Dict, List, Optional, Tuple
+
+from mathutils import Matrix, Vector
+
+import helpers
+
+FIXTURES_DIR = os.path.join(helpers.TESTS_DIR, 'fixtures')
+LOCAL_ORACLE_DIR = os.path.join(helpers.TESTS_DIR, 'local_oracle')
+
+
+def fixture_path(name: str) -> str:
+    """
+    The path of a fixture FLVER.
+
+    Parameters
+    ----------
+    name : str
+        The fixture's name, for example ``"static"``.
+
+    Returns
+    -------
+    str
+        ``tests/fixtures/<name>.flver``.
+    """
+    return os.path.join(FIXTURES_DIR, name + '.flver')
+
+
+def load_fixture(name: str) -> dict:
+    """
+    SoulsFormats' reading of a fixture.
+
+    Parameters
+    ----------
+    name : str
+        The fixture's name.
+
+    Returns
+    -------
+    dict
+        The parsed ``tests/fixtures/<name>.json``.
+    """
+    with open(os.path.join(FIXTURES_DIR, name + '.json'), encoding='utf-8') as fp:
+        return json.load(fp)
+
+
+def load_local(role: str) -> Optional[dict]:
+    """
+    SoulsFormats' reading of a local game file, written by ``tests/make_oracle.py``.
+
+    Parameters
+    ----------
+    role : str
+        The file's role in ``tests/local_paths.json``.
+
+    Returns
+    -------
+    dict or None
+        The parsed JSON, or None when it has not been written on this machine.
+    """
+    path = os.path.join(LOCAL_ORACLE_DIR, role + '.json')
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding='utf-8') as fp:
+        return json.load(fp)
+
+
+# FLVER space is left-handed with +Y up. Both import options mirror one axis:
+# Z-up swaps Y and Z; Y-up negates Z (as the README states).
+AXIS_MAPS = {
+    'Z_UP': lambda x, y, z: (x, z, y),
+    'Y_UP': lambda x, y, z: (x, y, -z),
+}
+
+
+def map_point(option: str, p) -> Vector:
+    """
+    A FLVER point in Blender's space for an import option.
+
+    Parameters
+    ----------
+    option : str
+        ``"Z_UP"`` or ``"Y_UP"``.
+    p : sequence of float
+        The point in FLVER space.
+
+    Returns
+    -------
+    mathutils.Vector
+    """
+    return Vector(AXIS_MAPS[option](p[0], p[1], p[2]))
+
+
+def node_world(node: dict) -> Matrix:
+    """
+    A node's world matrix in FLVER space, for column vectors.
+
+    The JSON holds System.Numerics' row-vector layout (a point maps to
+    ``p * M``), so it is transposed here.
+
+    Parameters
+    ----------
+    node : dict
+        One entry of the JSON's ``nodes``.
+
+    Returns
+    -------
+    mathutils.Matrix
+        4x4, such that ``matrix @ p`` gives the world position.
+    """
+    w = node['world']
+    return Matrix([w[0:4], w[4:8], w[8:12], w[12:16]]).transposed()
+
+
+def drop_degenerate(triangles: List[List[int]]) -> List[Tuple[int, int, int]]:
+    """
+    The triangles that have three different vertex indices.
+
+    Parameters
+    ----------
+    triangles : list of list of int
+        The JSON's ``triangles`` of one mesh.
+
+    Returns
+    -------
+    list of tuple
+        The same order, without triangles that repeat a vertex.
+    """
+    return [tuple(t) for t in triangles if len({t[0], t[1], t[2]}) == 3]
+
+
+def drawable_meshes(data: dict) -> List[Tuple[int, dict]]:
+    """
+    The meshes an import should create: those with a triangle left after
+    dropping the degenerate ones.
+
+    Parameters
+    ----------
+    data : dict
+        A loaded oracle JSON.
+
+    Returns
+    -------
+    list of tuple
+        ``(mesh index, mesh)`` in file order.
+    """
+    return [(i, m) for i, m in enumerate(data['meshes']) if drop_degenerate(m['triangles'])]
+
+
+def float32(x: float) -> float:
+    """The nearest float32 value, as a Python float."""
+    import struct
+    return struct.unpack('f', struct.pack('f', x))[0]
+
+
+def by_index(objects) -> Dict[int, object]:
+    """Mesh objects keyed by their ``flver_mesh_index`` custom property."""
+    return {o['flver_mesh_index']: o for o in objects if 'flver_mesh_index' in o}
+
+
+def axis_matrix(option: str) -> Matrix:
+    """The 3x3 matrix of an option's axis map (both are mirrors: determinant -1)."""
+    return Matrix([AXIS_MAPS[option](*row) for row in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]).transposed()
+
+
+def winding_mismatches(data: dict, objects: Dict[int, object], option: str) -> Tuple[int, int]:
+    """
+    Count faces whose winding disagrees with the file's normals in Blender.
+
+    The game's convention (er_conventions, measured): a triangle's stored normals oppose
+    ``(b - a) x (c - a)`` in FLVER space. Each import option mirrors one axis and keeps the
+    index order, so in Blender the face normal from the winding agrees with the normals
+    exactly where FLVER's opposed them; a node with a mirroring world matrix reverses that
+    once more. The normals are mapped as normals (inverse transpose).
+
+    Parameters
+    ----------
+    data : dict
+        A loaded oracle JSON.
+    objects : dict
+        Mesh objects by FLVER mesh index (:func:`by_index`).
+    option : str
+        ``"Z_UP"`` or ``"Y_UP"``.
+
+    Returns
+    -------
+    tuple of int
+        ``(mismatches, faces checked)``.
+    """
+    axes = axis_matrix(option)
+    worlds = [node_world(n).to_3x3() for n in data['nodes']]
+    mismatches = checked = 0
+    for index, mesh in drawable_meshes(data):
+        obj = objects[index]
+        for poly, tri in zip(obj.data.polygons, drop_degenerate(mesh['triangles'])):
+            m = axes
+            if not mesh['dynamic']:
+                w = mesh['normal_w'][tri[0]]
+                node = w if 0 <= w < len(worlds) else mesh['bone_indices'][tri[0]][0]
+                m = axes @ worlds[node]
+            p = [Vector(mesh['position'][i]) for i in tri]
+            n = sum((Vector(mesh['normal'][i]) for i in tri), Vector())
+            d = n.dot((p[1] - p[0]).cross(p[2] - p[0]))
+            if d == 0 or n.length == 0:
+                continue
+            expected_agree = (d < 0) == (m.determinant() < 0)
+            agrees = poly.normal.dot(m.inverted().transposed() @ n) > 0
+            checked += 1
+            if agrees != expected_agree:
+                mismatches += 1
+    return mismatches, checked
+
+
+def bones_by_node(armature) -> list:
+    """
+    An armature's bones in FLVER node order, by their ``flver_node_index`` custom property.
+
+    Blender keeps its own bone order (roots first), so list order says nothing about nodes.
+    """
+    bones = {b['flver_node_index']: b for b in armature.data.bones}
+    return [bones[i] for i in range(len(bones))]

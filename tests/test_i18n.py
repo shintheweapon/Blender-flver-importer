@@ -7,7 +7,7 @@ import bpy
 
 import helpers
 import src
-from src import i18n_zh_hans
+from src import i18n_zh_hans, messages
 
 
 def fields(text):
@@ -41,6 +41,10 @@ class TableTests(unittest.TestCase):
     def test_every_option_text_has_an_entry_in_both_contexts(self):
         missing = [(c, t) for t in property_texts() for c in ('*', i18n_zh_hans.CONTEXT)
                    if (c, t) not in self.table]
+        self.assertEqual(missing, [])
+
+    def test_every_report_text_has_an_entry(self):
+        missing = [t for t in messages.templates().values() if ('*', t) not in self.table]
         self.assertEqual(missing, [])
 
     def test_the_options_use_the_add_on_context(self):
@@ -88,7 +92,7 @@ class ChineseInterfaceTests(unittest.TestCase):
         expected = {
             "Coordinate System": "坐标系",
             "Z-up (Blender)": "Z轴朝上 (Blender)",
-            "Y-up (Native)": "Y轴朝上 (原生)",
+            "Y-up (Z mirrored)": "Y轴朝上（Z 轴镜像）",
             "Connect Child Bones": "连接子骨骼",
         }
         shown = {}

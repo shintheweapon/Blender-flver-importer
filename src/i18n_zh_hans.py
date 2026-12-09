@@ -4,6 +4,8 @@
 
 from typing import Dict, Tuple
 
+from . import messages
+
 # Blender's default translation context
 DEFAULT = '*'
 # The importer options' own context. Blender looks an option's name and enum
@@ -15,12 +17,21 @@ _TEXTS = {
     "Coordinate System": "坐标系",
     "Z-up (Blender)": "Z轴朝上 (Blender)",
     "Convert to Blender's Z-up coordinate system": "转换为 Blender 的 Z 轴朝上坐标系",
-    "Y-up (Native)": "Y轴朝上 (原生)",
-    "Keep FromSoftware's Y-up coordinate system": "保留 FromSoftware 的 Y 轴朝上坐标系",
+    "Y-up (Z mirrored)": "Y轴朝上（Z 轴镜像）",
+    "Y up, with Z negated so the model is the right way round, as in glTF (faces +Z)":
+        "Y 轴朝上，并将 Z 取反，使模型方向正确，与 glTF 相同（面向 +Z）",
     "Connect Child Bones": "连接子骨骼",
     ("Connect single-child bones to their parent (sets use_connect). "
      "Branching bones are unaffected."):
         "将单子骨骼连接到父骨骼（设置 use_connect）。分支骨骼不受影响。",
+}
+
+# Report texts (messages.py); reports are looked up under the default context
+_MESSAGES = {
+    messages.SPEEDTREE: "{name} 是 SpeedTree FLVER，本插件无法导入",
+    messages.IMPORT_FAILED: "无法导入 {name}：{error}",
+    messages.FILE_ENDS_EARLY: "文件提前结束；它可能不完整，或不是 FLVER 文件",
+    messages.UNSUPPORTED_MEMBER: "顶点成员的语义为 {semantic}、存储类型为 {type}，无法读取",
 }
 
 
@@ -31,9 +42,12 @@ def table() -> Dict[Tuple[str, str], str]:
     Returns
     -------
     dict
-        ``{(context, English): Chinese}``, every text under both the default
-        context and :data:`CONTEXT`, the importer options' own.
+        ``{(context, English): Chinese}``: the option texts under both the
+        default context and :data:`CONTEXT`, the importer options' own, and
+        the report texts under the default context.
     """
-    return {(context, english): chinese
-            for context in (DEFAULT, CONTEXT)
-            for english, chinese in _TEXTS.items()}
+    entries = {(context, english): chinese
+               for context in (DEFAULT, CONTEXT)
+               for english, chinese in _TEXTS.items()}
+    entries.update({(DEFAULT, english): chinese for english, chinese in _MESSAGES.items()})
+    return entries

@@ -7,7 +7,7 @@ A Blender addon for importing FLVER model files from FromSoftware games. This is
 - Direct `.flver` file import
 - Blender 4.2+ extension (uses `blender_manifest.toml`, no legacy `bl_info`)
 - Armature/rig import with bone weights
-- Coordinate system selection (Z-up Blender / Y-up Native)
+- Coordinate system selection (Z-up Blender / Y-up with Z mirrored)
 - Connect Child Bones option for cleaner armature display
 - Simplified Chinese (简体中文) UI translation
 - Support for newer games including Elden Ring Nightreign
@@ -36,7 +36,7 @@ A Blender addon for importing FLVER model files from FromSoftware games. This is
 1. Go to **File > Import > FromSoftware FLVER (.flver)**
 2. Select the coordinate system:
    - **Z-up (Blender)** - Converts to Blender's coordinate system
-   - **Y-up (Native)** - Keeps FromSoftware's original coordinate system
+   - **Y-up (Z mirrored)** - Keeps Y up and negates Z, so the model is the right way round (as in glTF, facing +Z)
 3. Optionally toggle **Connect Child Bones**: connects single-child bones to their parent for a cleaner rig display (enabled by default; branching bones are unaffected)
 4. Select one or multiple `.flver` files to import
 
@@ -50,11 +50,24 @@ This addon has been streamlined from the original. The following features have b
 - **Yabber dependency** - No longer required
 - **texconv.exe dependency** - No longer required
 
+## Known limits
+
+- **FLVER version 0x20010 and older (Dark Souls 2 and earlier):** a mesh's vertex bone indices are read as pointing
+  into the mesh's own bone list, as other FromSoftware tools read them. This has been tested on made-up files only.
+- **SpeedTree models** and **edge-compressed vertex data** (PlayStation 3 files) are not read.
+
 ## Develop
 
 The add-on's files are in `src/`:
-- `importer.py`: builds the Blender objects (collection, armature, meshes);
-- `flver.py` and `flver_utils.py`: read the FLVER file;
+- `importer.py`: imports one file: reads it, then builds the collection, armature and meshes;
+- `flver/`: reading the file, no Blender objects:
+  - `model.py`: the data classes;
+  - `reader.py`: the binary structure;
+  - `decode.py`: vertex data and triangles per mesh;
+- `scene/`: the Blender objects:
+  - `axes.py`: the mapping from FLVER coordinates to Blender's;
+  - `armature.py`: the armature from the FLVER nodes;
+  - `mesh.py`: one mesh object per FLVER mesh;
 - `operator.py`: the import command and its File > Import entry;
 - `i18n_zh_hans.py`: the Simplified Chinese table;
 - `__init__.py`: registration.
@@ -65,9 +78,18 @@ The add-on's files are in `src/`:
 blender.exe -b --factory-startup -P tests\run_tests.py
 ```
 
-The tests run inside Blender. Tests that import real game files read their paths from `tests/local_paths.json`,
-which git ignores, and are skipped without it. It holds one JSON object of role to path, for example
-`{"weapon": "<path to WP_A_7050.flver>"}`.
+The tests run inside Blender. They compare the add-on's import with the reading of the same file by
+[SoulsFormatsNEXT](https://github.com/soulsmods/SoulsFormatsNEXT), the reference reader:
+- `tests/fixtures/` holds small made-up FLVER files and that reading of each as JSON. Both are committed, so these tests
+  need nothing else.
+- Tests that import real game files read their paths from `tests/local_paths.json`, which git ignores, and are skipped
+  without it. It holds one JSON object of role to path, for example `{"weapon": "<path to WP_A_7050.flver>"}`.
+  Their readings come from `python tests/make_oracle.py local`, which writes `tests/local_oracle/` (git-ignored).
+
+`tests/oracle/` is the reference reader's program (C#, .NET 9). `tests/make_oracle.py` builds it against a
+SoulsFormatsNEXT checkout named by the `souls_formats_project` key of `tests/local_paths.json`
+(`"<path to SoulsFormatsNEXT>/SoulsFormats/SoulsFormats.csproj"`). `python tests/make_oracle.py fixtures` rewrites
+the fixtures.
 
 ### Build
 
