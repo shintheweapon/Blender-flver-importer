@@ -53,8 +53,15 @@ This addon has been streamlined from the original. The following features have b
 ## Develop
 
 The add-on's files are in `src/`:
-- `importer.py`: builds the Blender objects (collection, armature, meshes);
-- `flver.py` and `flver_utils.py`: read the FLVER file;
+- `importer.py`: imports one file: reads it, then builds the collection, armature and meshes;
+- `flver/`: reading the file, no Blender objects:
+  - `model.py`: the data classes;
+  - `reader.py`: the binary structure;
+  - `decode.py`: vertex data and triangles per mesh;
+- `scene/`: the Blender objects:
+  - `axes.py`: the mapping from FLVER coordinates to Blender's;
+  - `armature.py`: the armature from the FLVER nodes;
+  - `mesh.py`: one mesh object per FLVER mesh;
 - `operator.py`: the import command and its File > Import entry;
 - `i18n_zh_hans.py`: the Simplified Chinese table;
 - `__init__.py`: registration.

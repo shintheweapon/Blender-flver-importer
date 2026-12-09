@@ -1,6 +1,6 @@
 import struct
 from collections import deque
-from . import flver
+from . import model as flver
 
 class StructReader:
     def __init__(self, fp):
