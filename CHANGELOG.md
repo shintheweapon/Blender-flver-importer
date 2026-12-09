@@ -9,6 +9,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Each imported mesh object has a `flver_mesh_index` custom property: the index of its mesh in the FLVER file
 
 ### Fixed
+- Meshes made only of degenerate triangles (a vertex repeated, as some mods use to hide a mesh) crashed Blender; such
+  triangles are now dropped, and a mesh left with none is skipped with a line in the console
+- The main face set of each mesh is the one with no flags; LOD and motion-blur copies, including LodLevelEx ones, no
+  longer take its place or stop the import
+- Triangle strips restart at index 0xFFFF, as in the game files
 - A FLVER file that is cut short no longer hangs Blender; it is reported as ending early
 - When one of several chosen files fails to import, the failure is reported with the file's name and the other files
   still import

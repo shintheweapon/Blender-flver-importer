@@ -105,8 +105,11 @@ class IndexBuffer:
         SHOW = 0
         CULL = 1
 
-    def __init__(self, detail_flags, primitive_mode, backface_visibility,
+    def __init__(self, flags, detail_flags, primitive_mode, backface_visibility,
                  unk06, indices):
+        # All flag bits as read; 0 marks a mesh's main face set. detail_flags
+        # holds only the bits DetailFlags names.
+        self.flags = flags
         self.detail_flags = detail_flags
         self.primitive_mode = primitive_mode
         self.backface_visibility = backface_visibility

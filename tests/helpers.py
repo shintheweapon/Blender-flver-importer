@@ -1,12 +1,15 @@
-# Shared helpers for the tests: a clean scene and this machine's local test files
+# Shared helpers for the tests: a clean scene, this machine's local test files, and imports in a
+# child Blender
 
 import json
 import os
+import subprocess
 from typing import Optional
 
 import bpy
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_DIR = os.path.dirname(TESTS_DIR)
 LOCAL_PATHS = os.path.join(TESTS_DIR, 'local_paths.json')
 
 
@@ -39,3 +42,37 @@ def local_path(key: str) -> Optional[str]:
     with open(LOCAL_PATHS, encoding='utf-8') as fp:
         path = json.load(fp).get(key)
     return path if path and os.path.isfile(path) else None
+
+
+def import_in_child_blender(path: str, timeout: float = 300) -> subprocess.CompletedProcess:
+    """
+    Import a FLVER in a separate background Blender, so a crash cannot end the test run.
+
+    Parameters
+    ----------
+    path : str
+        The FLVER to import.
+    timeout : float
+        Seconds before the child is stopped.
+
+    Returns
+    -------
+    subprocess.CompletedProcess
+        The child's exit code and output. On success its output has a line
+        ``MESHES <n>`` with the number of mesh objects made.
+
+    Raises
+    ------
+    subprocess.TimeoutExpired
+        When the child runs longer than ``timeout``.
+    """
+    code = (
+        "import sys, bpy\n"
+        f"sys.path.insert(0, {REPO_DIR!r})\n"
+        "import src, src.importer\n"
+        "src.register()\n"
+        f"src.importer.import_flver({path!r})\n"
+        "print('MESHES', sum(1 for o in bpy.data.objects if o.type == 'MESH' and 'flver_mesh_index' in o))\n"
+    )
+    return subprocess.run([bpy.app.binary_path, '-b', '--factory-startup', '--python-expr', code],
+                          capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)

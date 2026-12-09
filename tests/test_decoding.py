@@ -95,5 +95,48 @@ class FileListTests(ImportCase):
         self.assertEqual(sorted(self.meshes()), [0])
 
 
+def cyclic(triangle):
+    """A triangle's vertex indices, rotated so the smallest comes first (same winding)."""
+    k = triangle.index(min(triangle))
+    return tuple(triangle[k:]) + tuple(triangle[:k])
+
+
+def polygons(obj):
+    """A mesh object's faces as vertex index tuples, in order, rotated by :func:`cyclic`."""
+    return [cyclic(tuple(p.vertices)) for p in obj.data.polygons]
+
+
+class FaceSetTests(ImportCase):
+
+    def check_triangles(self, name):
+        """Every drawable mesh's faces equal the oracle's main-face-set triangles without degenerate ones."""
+        data = oracle.load_fixture(name)
+        meshes = self.meshes()
+        expected = {i: [cyclic(t) for t in oracle.drop_degenerate(m['triangles'])]
+                    for i, m in oracle.drawable_meshes(data)}
+        self.assertEqual(sorted(meshes), sorted(expected))
+        for i, triangles in expected.items():
+            self.assertEqual(polygons(meshes[i]), triangles, f'{name} mesh {i}')
+
+    def test_the_main_face_set_is_chosen_by_its_flags_and_strips_restart(self):
+        # facesets: mesh 0's main set is second and is a strip with a 0xFFFF restart;
+        # a LodLevelEx set comes first
+        self.import_fixtures('facesets')
+        self.check_triangles('facesets')
+
+    def test_degenerate_triangles_are_dropped_and_a_mesh_of_only_them_is_skipped(self):
+        self.import_fixtures('degenerate')
+        self.check_triangles('degenerate')
+
+    def test_a_mesh_without_a_face_set_is_skipped(self):
+        self.import_fixtures('nofaces')
+        self.check_triangles('nofaces')
+
+    def test_a_mesh_of_only_degenerate_triangles_does_not_crash_blender(self):
+        result = helpers.import_in_child_blender(oracle.fixture_path('degenerate'))
+        self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-2000:])
+        self.assertIn('MESHES 1', result.stdout)
+
+
 if __name__ == '__main__':
     unittest.main()

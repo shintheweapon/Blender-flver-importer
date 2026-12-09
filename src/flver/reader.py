@@ -248,6 +248,7 @@ def read_index_buffer(reader, header, data_offset):
                                      data_offset + indices_offset)
 
     return flver.IndexBuffer(
+        flags=detail_binary_flags,
         detail_flags=detail_flags,
         primitive_mode=primitive_mode,
         backface_visibility=backface_visibility,

@@ -5,24 +5,46 @@ import struct
 from .model import InflatedMesh, IndexBuffer, VertexBufferStructMember
 
 
-def triangulate(index_buffer, faces):
+# Strip index that starts a new strip, when the mesh has fewer vertices than this
+RESTART = 0xFFFF
+
+
+def triangulate(index_buffer, vertex_count):
+    """
+    The triangles of a face set, without degenerate ones.
+
+    Follows SoulsFormats' ``FaceSet.Triangulate``: a strip alternates its
+    winding, and an index of 0xFFFF restarts it when the mesh has fewer than
+    0xFFFF vertices. Triangles that repeat a vertex are dropped, from lists
+    too: Blender cannot hold them (an import of such a mesh crashed Blender).
+
+    Parameters
+    ----------
+    index_buffer : IndexBuffer
+        The face set.
+    vertex_count : int
+        The mesh's vertex count.
+
+    Returns
+    -------
+    list of tuple
+        ``(a, b, c)`` vertex indices per triangle, in file order.
+    """
+    idx = index_buffer.indices
     if index_buffer.primitive_mode == IndexBuffer.PrimitiveMode.TRIANGLES:
-        for i in range(0, len(index_buffer.indices), 3):
-            faces.append(tuple(index_buffer.indices[i:i + 3]))
+        triangles = [tuple(idx[i:i + 3]) for i in range(0, len(idx) - 2, 3)]
     else:
-        direction = -1
-        f1 = index_buffer.indices[0]
-        f2 = index_buffer.indices[1]
-        for i in range(2, len(index_buffer.indices)):
-            f3 = index_buffer.indices[i]
-            direction *= -1
-            if f1 != f2 and f2 != f3 and f3 != f1:
-                if direction > 0:
-                    faces.append((f1, f2, f3))
-                else:
-                    faces.append((f1, f3, f2))
-            f1 = f2
-            f2 = f3
+        triangles = []
+        restarts = vertex_count < RESTART
+        flip = False
+        for i in range(len(idx) - 2):
+            a, b, c = idx[i], idx[i + 1], idx[i + 2]
+            if restarts and RESTART in (a, b, c):
+                flip = False
+                continue
+            triangles.append((c, b, a) if flip else (a, b, c))
+            flip = not flip
+    return [t for t in triangles if t[0] != t[1] and t[1] != t[2] and t[2] != t[0]]
 
 
 def inflate_vertex_buffer(vertex_buffer, vertices, layout, version):
@@ -122,23 +144,36 @@ def inflate(flver):
 
 
 def inflate_mesh(flver, mesh):
+    """
+    One mesh's triangles and vertex data.
+
+    Returns
+    -------
+    InflatedMesh or None
+        None when the mesh has nothing to draw: no main face set (flags 0;
+        the others are LOD and motion-blur copies), or only degenerate
+        triangles, as mods use to hide a mesh. A line says so in the console.
+    """
     result = InflatedMesh()
+    mesh_index = flver.meshes.index(mesh)
 
-    # Triangulate faces
-    index_buffers = [
-        flver.index_buffers[index] for index in mesh.index_buffer_indices
-        if len(flver.index_buffers[index].detail_flags) == 0
-    ]
-    if len(index_buffers) == 0:
-        return None
-    assert len(index_buffers) == 1
-    triangulate(index_buffers[0], result.faces)
-
-    # Parse vertex buffer attributes
     vertex_buffers = [
         flver.vertex_buffers[index] for index in mesh.vertex_buffer_indices
     ]
     assert len(vertex_buffers) > 0
+
+    # The main face set: the first with no flags at all
+    main = [flver.index_buffers[index] for index in mesh.index_buffer_indices
+            if flver.index_buffers[index].flags == 0]
+    if not main:
+        print(f"Mesh {mesh_index} has no main face set; skipped")
+        return None
+    result.faces.extend(triangulate(main[0], vertex_buffers[0].vertex_count))
+    if not result.faces:
+        print(f"Mesh {mesh_index} has no triangles that are not degenerate; skipped")
+        return None
+
+    # Parse vertex buffer attributes
     for vertex_buffer in vertex_buffers:
         layout = flver.vertex_buffer_structs[vertex_buffer.struct_index]
         inflate_vertex_buffer(vertex_buffer, result.vertices, layout,
