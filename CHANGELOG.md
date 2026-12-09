@@ -29,6 +29,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Static meshes (FLVER Dynamic = 0, such as rigid weapon and armour parts) are placed where the game draws them: each
   vertex is moved by the world matrix of the node its normal W names, and follows that node fully (its first bone index
   when W is out of range); they were left at their node-local positions and unbound
+- A skinned vertex whose bone weights are all zero follows its normal W node fully (its first bone index when W is
+  out of range), as Aqua's converter does, instead of following no bone
 - No bone is left without length (Blender deletes such bones), also when Connect Child Bones meets a child on its
   parent's position
 - A FLVER file that is cut short no longer hangs Blender; it is reported as ending early

@@ -26,25 +26,26 @@ def vertex_bindings(flver_mesh, vertices, node_count):
     Returns
     -------
     list of list of tuple
-        Per vertex, ``(node index, weight)`` pairs. A static mesh's vertex
-        (Dynamic = 0) follows one node fully: the one its normal W names, or
-        its first bone index when W is out of range (as SoulsFormats documents
-        and Aqua's converter does). A skinned vertex follows its weighted bone
-        indices.
+        Per vertex, ``(node index, weight)`` pairs. A skinned vertex follows
+        its weighted bone indices. A static mesh's vertex (Dynamic = 0), and a
+        skinned vertex whose weights are all zero, follows one node fully: the
+        one its normal W names, or its first bone index when W is out of range
+        (as SoulsFormats documents and Aqua's converter does).
     """
     bindings = []
     static = flver_mesh.dynamic_mode == Mesh.DynamicMode.NON_DYNAMIC
     for i in range(len(vertices.positions)):
         indices = vertices.bone_indices[i]
         weights = vertices.bone_weights[i]
-        if static:
-            w = vertices.normal_w[i]
-            node = w if w is not None and 0 <= w < node_count else (indices[0] if indices else None)
-            bindings.append([(node, 1.0)] if node is not None and 0 <= node < node_count else [])
-        elif indices is not None and weights is not None:
-            bindings.append([(int(n), w) for n, w in zip(indices, weights) if w != 0.0 and 0 <= n < node_count])
-        else:
-            bindings.append([])
+        weighted = []
+        if not static and indices is not None and weights is not None:
+            weighted = [(int(n), w) for n, w in zip(indices, weights) if w != 0.0 and 0 <= n < node_count]
+        if weighted:
+            bindings.append(weighted)
+            continue
+        w = vertices.normal_w[i]
+        node = w if w is not None and 0 <= w < node_count else (indices[0] if indices else None)
+        bindings.append([(node, 1.0)] if node is not None and 0 <= node < node_count else [])
     return bindings
 
 

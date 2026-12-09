@@ -98,19 +98,25 @@ class BoneLocalTests(unittest.TestCase):
         far = [bone.name for bone, node in zip(oracle.bones_by_node(armature), data['nodes'])
                if (bone.head_local - oracle.map_point('Z_UP', oracle.node_world(node).translation)).length > 1e-4]
         self.assertEqual(far, [])
-        # Skinned vertices with weights: the weighted groups are the bones of the oracle's bone indices
+        # Skinned vertices: the weighted groups are the bones of the oracle's bone indices; a vertex whose
+        # weights are all zero follows its normal W node (else its first bone index) fully
         names = [b.name for b in oracle.bones_by_node(armature)]
         objects = oracle.by_index(o for o in bpy.data.objects if o.type == 'MESH')
-        wrong = 0
+        wrong, zero_weight = 0, 0
         for index, mesh in oracle.drawable_meshes(data):
             if not mesh['dynamic'] or data['version'] <= 0x20010:
                 continue
             obj = objects[index]
-            for vertex, indices, weights in zip(obj.data.vertices, mesh['bone_indices'], mesh['bone_weights']):
+            for j, vertex in enumerate(obj.data.vertices):
+                indices, weights = mesh['bone_indices'][j], mesh['bone_weights'][j]
                 expected = {names[i] for i, w in zip(indices, weights) if w > 0}
-                if expected and {obj.vertex_groups[g.group].name for g in vertex.groups if g.weight > 0} != expected:
+                if not expected:
+                    zero_weight += 1
+                    w = mesh['normal_w'][j]
+                    expected = {names[w if 0 <= w < len(names) else indices[0]]}
+                if {obj.vertex_groups[g.group].name for g in vertex.groups if g.weight > 0} != expected:
                     wrong += 1
-        self.assertEqual(wrong, 0)
+        self.assertEqual(wrong, 0, f'{zero_weight} vertices with all-zero weights')
         # Positions: a static mesh's vertex moved by its node's world matrix, a skinned one as stored;
         # a static vertex follows its node fully
         misplaced, unbound = 0, 0

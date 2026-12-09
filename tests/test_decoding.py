@@ -316,5 +316,26 @@ class StaticMeshTests(ImportCase):
             self.assertEqual(groups, [(names[static_owner(mesh, j, len(names))], 1.0)], f'vertex {j}')
 
 
+class ZeroWeightTests(ImportCase):
+    """skinned_zero: vertices 3 to 5 of a skinned mesh have all-zero weights; 3 and 4 have normal W 2,
+    5 has W 200 (out of range) and first bone index 3."""
+
+    def test_a_vertex_without_weights_follows_its_normal_w_node_or_first_bone_index(self):
+        data = oracle.load_fixture('skinned_zero')
+        mesh = data['meshes'][0]
+        self.import_fixtures('skinned_zero')
+        obj = self.meshes()[0]
+        armature = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+        names = [b.name for b in oracle.bones_by_node(armature)]
+        for j, vertex in enumerate(obj.data.vertices):
+            groups = {obj.vertex_groups[g.group].name: g.weight for g in vertex.groups if g.weight > 0}
+            weights = mesh['bone_weights'][j]
+            if any(weights):
+                expected = {names[i]: oracle.float32(w) for i, w in zip(mesh['bone_indices'][j], weights) if w > 0}
+            else:
+                expected = {names[static_owner(mesh, j, len(names))]: 1.0}
+            self.assertEqual({k: oracle.float32(v) for k, v in groups.items()}, expected, f'vertex {j}')
+
+
 if __name__ == '__main__':
     unittest.main()
