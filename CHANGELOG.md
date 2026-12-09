@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- Simplified Chinese UI: the Coordinate System option shows the add-on's 坐标系 instead of Blender's own 坐标系统
+
+### Changed
+- Maintainer is now shintheweapon
+- The source moved into `src/`, with a build script (`build.ps1`) and a test suite (`tests/`)
+- The release zip is named `io_import_flver-<version>.zip` (was `io_import_flver_vX.X.X.zip`)
+
 ## [0.2.0] - 2026-03-19
 
 ### Added
