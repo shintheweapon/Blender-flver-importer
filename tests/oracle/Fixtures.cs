@@ -22,6 +22,7 @@ static class Fixtures
         yield return ("palette_new", PaletteNew());
         yield return ("speedtree", SpeedTree());
         yield return ("precision", Precision());
+        yield return ("vertex_data", VertexData());
     }
 
     // --- building blocks ---
@@ -49,7 +50,7 @@ static class Fixtures
     // Vertex i of a mesh, with values that differ per vertex and survive the packed types
     static FLVER.Vertex Vertex(int i)
     {
-        var v = new FLVER.Vertex(2, 2, 1);
+        var v = new FLVER.Vertex(12, 3, 2);
         // Not on one line for any three consecutive vertices, so every triangle has an area
         v.Position = new Vector3(0.5f * i + 0.125f, 0.25f * (i * i % 5), -0.375f * (i % 2));
         float a = 0.4f * i;
@@ -57,10 +58,21 @@ static class Fixtures
         v.NormalW = 0;
         v.UVs.Add(new Vector3(0.125f * i, 1.0f - 0.25f * i, 0));
         v.UVs.Add(new Vector3(0.5f + 0.0625f * i, 0.0625f * i, 0));
-        v.Tangents.Add(new Vector4(1, 0, 0, -1));
-        v.Tangents.Add(new Vector4(0, 0, 1, 1));
+        // UV sets 2 to 11: different per vertex and per set
+        for (int s = 2; s < 12; s++)
+            v.UVs.Add(new Vector3(0.0625f * s + 0.03125f * i, 0.5f - 0.046875f * s + 0.015625f * i, 0));
+        // Tangent sets 0 to 2: unit XYZ, different per vertex and per set; W alternates +1 and -1
+        for (int s = 0; s < 3; s++)
+        {
+            float b = a + 1.1f * s;
+            var t = Vector3.Normalize(new Vector3(-MathF.Sin(b), 0.3f * s - 0.2f, MathF.Cos(b)));
+            v.Tangents.Add(new Vector4(t, (i + s) % 2 == 0 ? 1 : -1));
+        }
         v.Bitangent = new Vector4(0, 0, 1, 1);
-        v.Colors.Add(new FLVER.VertexColor(1.0f, 0.5f, 0.25f, 0.75f));
+        // Colour sets 0 and 1, in steps of 1/255 so the byte types keep them exactly; R, G, B and A all differ
+        for (int s = 0; s < 2; s++)
+            v.Colors.Add(new FLVER.VertexColor((byte)(255 - 17 * i), (byte)(16 * i + 40 * s), (byte)(200 - 9 * i),
+                                               (byte)(30 + 13 * i + 50 * s)));
         v.BoneIndices[0] = i % 4; v.BoneIndices[1] = (i + 1) % 4; v.BoneIndices[2] = 0; v.BoneIndices[3] = 0;
         v.BoneWeights[0] = 0.75f; v.BoneWeights[1] = 0.25f; v.BoneWeights[2] = 0; v.BoneWeights[3] = 0;
         return v;
@@ -234,6 +246,30 @@ static class Fixtures
         var f = New();
         f.Header.SpecialModifier = -32768;
         Mesh(f, 3, new List<int> { 0, 1, 2 }, true, Layout(f, Basic));
+        return f;
+    }
+
+    // Normals, tangents, colours and UV sets: a skinned mesh with 3 tangent sets, 2 colour sets and 10 UV sets
+    // (more than Blender's 8 UV maps), and a static mesh whose vertices sit in rotated, scaled and mirrored nodes
+    static FLVER2 VertexData()
+    {
+        var f = New(nodes: 0);
+        f.Nodes.Add(new FLVER.Node { Name = "root", Translation = new Vector3(0, 1, 0), Rotation = new Vector3(0.3f, 0.2f, 0.1f) });
+        f.Nodes.Add(new FLVER.Node { Name = "child", ParentIndex = 0, Translation = new Vector3(0.5f, 0, 0),
+                                     Rotation = new Vector3(0, 0.7f, 0), Scale = new Vector3(2, 2, 2) });
+        f.Nodes.Add(new FLVER.Node { Name = "mirrored", Translation = new Vector3(0, 0, 1), Scale = new Vector3(-1, 1, 1) });
+        f.Nodes[0].FirstChildIndex = 1;
+        int skinned = Layout(f, (LT.Float3, LS.Position), (LT.UByte4, LS.Normal),
+                             (LT.UByte4, LS.Tangent), (LT.UByte4, LS.Tangent), (LT.UByte4, LS.Tangent),
+                             (LT.UByte4Norm, LS.VertexColor), (LT.UByte4Norm, LS.VertexColor),
+                             (LT.Float4, LS.UV), (LT.Short4, LS.UV), (LT.Short4, LS.UV), (LT.Short4, LS.UV), (LT.Short4, LS.UV),
+                             (LT.UByte4, LS.BoneIndices), (LT.UByte4Norm, LS.BoneWeights));
+        Mesh(f, 6, new List<int> { 0, 1, 2, 3, 4, 5, 2, 1, 4 }, true, skinned);
+        int rigid = Layout(f, (LT.Float3, LS.Position), (LT.UByte4, LS.Normal), (LT.UByte4, LS.Tangent),
+                           (LT.UByte4Norm, LS.VertexColor), (LT.Short2, LS.UV),
+                           (LT.UByte4, LS.BoneIndices), (LT.UByte4Norm, LS.BoneWeights));
+        var m = Mesh(f, 9, new List<int> { 0, 1, 2, 3, 4, 5, 6, 7, 8 }, false, rigid);
+        for (int i = 0; i < 9; i++) { m.Vertices[i].NormalW = i / 3; m.Vertices[i].BoneWeights[0] = 0; m.Vertices[i].BoneWeights[1] = 0; }
         return f;
     }
 

@@ -10,7 +10,7 @@ from .scene.armature import create_armature, node_world_matrices
 from .scene.mesh import create_mesh
 
 
-def import_flver(file_path, z_up=True, connect_bones=False):
+def import_flver(file_path, z_up=True, connect_bones=False, custom_normals=True):
     """
     Import a FLVER file into Blender.
 
@@ -18,6 +18,9 @@ def import_flver(file_path, z_up=True, connect_bones=False):
         file_path (Path): Path to the .flver file.
         z_up (bool): If True, convert to Blender's Z-up coordinate system.
                      If False, keep Y up and negate Z (a mirror, as in glTF).
+        connect_bones (bool): Connect single-child bones to their parent.
+        custom_normals (bool): If True, the file's normals become custom normals;
+                     if False, Blender computes the normals from the faces.
     """
     file_path = Path(file_path)
     print(f"Importing FLVER from {file_path}")
@@ -53,7 +56,8 @@ def import_flver(file_path, z_up=True, connect_bones=False):
             inflated_mesh,
             armature,
             z_up,
-            node_worlds
+            node_worlds,
+            custom_normals
         )
         # Ties the object to its FLVER mesh; names repeat when meshes share a material
         obj['flver_mesh_index'] = mesh_index

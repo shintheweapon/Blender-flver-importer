@@ -97,6 +97,24 @@ static class Program
                 w.WriteEndArray();
             }
             w.WriteEndArray();
+            int tangentSets = vs.Count > 0 ? vs[0].Tangents.Count : 0;
+            w.WriteStartArray("tangents");
+            for (int s = 0; s < tangentSets; s++)
+            {
+                w.WriteStartArray();
+                foreach (var v in vs) Floats(w, null, new[] { v.Tangents[s].X, v.Tangents[s].Y, v.Tangents[s].Z, v.Tangents[s].W });
+                w.WriteEndArray();
+            }
+            w.WriteEndArray();
+            int colorSets = vs.Count > 0 ? vs[0].Colors.Count : 0;
+            w.WriteStartArray("colors");
+            for (int s = 0; s < colorSets; s++)
+            {
+                w.WriteStartArray();
+                foreach (var v in vs) Floats(w, null, new[] { v.Colors[s].R, v.Colors[s].G, v.Colors[s].B, v.Colors[s].A });
+                w.WriteEndArray();
+            }
+            w.WriteEndArray();
             w.WriteStartArray("bone_indices");
             foreach (var v in vs)
             {

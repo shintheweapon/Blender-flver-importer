@@ -7,6 +7,7 @@ from bpy.app.translations import pgettext
 
 from .armature import bone_names_by_node
 from .axes import convert_coordinates
+from .vertex_data import add_colours, add_normal_w, add_tangents, add_uv_sets, set_custom_normals
 from ..flver.model import Mesh
 
 # The last FLVER version whose vertex bone indices point into a mesh palette
@@ -60,7 +61,36 @@ def vertex_bindings(flver_mesh, vertices, node_count, version):
     return bindings
 
 
-def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, armature, z_up, node_worlds):
+def node_matrices(flver_mesh, bindings, node_worlds):
+    """
+    Per vertex, the world matrix of the node a static mesh's vertex sits in.
+
+    One rule for every kind of vertex data: positions, normals and tangents
+    of a static mesh (Dynamic = 0) are stored in the space of the node
+    ``vertex_bindings`` gives the vertex.
+
+    Parameters
+    ----------
+    flver_mesh : Mesh
+        The FLVER mesh, for its Dynamic flag.
+    bindings : list of list of tuple
+        From :func:`vertex_bindings`.
+    node_worlds : list of mathutils.Matrix
+        Each node's world matrix in FLVER space.
+
+    Returns
+    -------
+    list
+        A ``mathutils.Matrix`` per vertex, or None for a skinned mesh's vertex
+        and for a static vertex with no node.
+    """
+    if flver_mesh.dynamic_mode != Mesh.DynamicMode.NON_DYNAMIC:
+        return [None] * len(bindings)
+    return [node_worlds[binding[0][0]] if binding else None for binding in bindings]
+
+
+def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, armature, z_up, node_worlds,
+                custom_normals=True):
     """
     Create a Blender mesh from inflated FLVER mesh data.
 
@@ -69,6 +99,8 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
     node_worlds : list of mathutils.Matrix
         Each node's world matrix in FLVER space; a static mesh's vertices are
         stored in their node's space and are moved by it.
+    custom_normals : bool
+        If True, the file's normals become the mesh's custom normals.
 
     Returns
     -------
@@ -78,15 +110,16 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
     material_name = flver_data.materials[flver_mesh.material_index].name
     mesh_name = f"{base_name}_{material_name}"
 
-    bindings = vertex_bindings(flver_mesh, inflated_mesh.vertices, len(flver_data.bones), flver_data.header.version)
-    static = flver_mesh.dynamic_mode == Mesh.DynamicMode.NON_DYNAMIC
+    vertices = inflated_mesh.vertices
+    bindings = vertex_bindings(flver_mesh, vertices, len(flver_data.bones), flver_data.header.version)
+    matrices = node_matrices(flver_mesh, bindings, node_worlds)
 
     # Create vertices with coordinate conversion
     verts = []
-    for position, binding in zip(inflated_mesh.vertices.positions, bindings):
+    for position, matrix in zip(vertices.positions, matrices):
         p = Vector(position)
-        if static and binding:
-            p = node_worlds[binding[0][0]] @ p
+        if matrix is not None:
+            p = matrix @ p
         verts.append(Vector(convert_coordinates(p[0], p[1], p[2], z_up)))
 
     # Create mesh
@@ -109,28 +142,23 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
         for name in bone_names_by_node(armature):
             obj.vertex_groups.new(name=name)
 
-    # Use bmesh for UVs and bone weights
-    bm = bmesh.new()
-    bm.from_mesh(mesh)
-
-    # Create UV layer
-    # UV set 0 only, for now
-    uv_layer = bm.loops.layers.uv.new()
-    uv_set = inflated_mesh.vertices.uv_sets[0] if inflated_mesh.vertices.uv_sets else None
-    for face in bm.faces:
-        for loop in face.loops:
-            u, v = uv_set[loop.vert.index] if uv_set else (0.0, 0.0)
-            loop[uv_layer].uv = (u, 1.0 - v)
-        face.smooth = True
-
     # Apply bone weights (only if armature exists); group index = node index
     if armature is not None:
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
         weight_layer = bm.verts.layers.deform.new()
         for vert, binding in zip(bm.verts, bindings):
             for node, weight in binding:
                 vert[weight_layer][node] = weight
+        bm.to_mesh(mesh)
+        bm.free()
 
-    bm.to_mesh(mesh)
-    bm.free()
+    mesh.polygons.foreach_set('use_smooth', [True] * len(mesh.polygons))
+    add_uv_sets(mesh, vertices.uv_sets)
+    add_colours(mesh, vertices.colors)
+    add_tangents(mesh, vertices.tangents, matrices, z_up)
+    add_normal_w(mesh, vertices.normal_w)
+    if custom_normals:
+        set_custom_normals(mesh, vertices.normals, matrices, z_up)
     mesh.update()
     return obj

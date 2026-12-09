@@ -9,6 +9,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Each imported mesh object has a `flver_mesh_index` custom property: the index of its mesh in the FLVER file
 - Each bone has a `flver_node_index` custom property: the index of its node in the FLVER file (Blender keeps its own
   bone order)
+- The file's vertex normals become custom normals, with a **Custom Normals** option (on by default; off, Blender
+  computes smooth normals from the faces). A static mesh's normals are turned with its node, as its positions are
+- Every UV set is imported: sets 0 to 7 become UV maps, and sets 8 and up (counted from 0; some Elden Ring meshes
+  have up to 12) become point attributes `flver_uv_8`, `flver_uv_9` and so on, because Blender keeps at most 8 UV
+  maps. All hold the same (u, 1 - v) as the UV maps
+- Each vertex colour set becomes a colour attribute (`Color`, `Color.001` ...) with the values as read; the first is
+  the active and the render colour
+- Each tangent set becomes two point attributes: `flver_tangent` (the direction, in Blender's space) and
+  `flver_tangent_w` (W as read); further sets are `flver_tangent_1`, `flver_tangent_1_w` and so on
+- The normal W of each vertex becomes the integer point attribute `flver_normal_w`
 
 ### Fixed
 - Meshes made only of degenerate triangles (a vertex repeated, as some mods use to hide a mesh) crashed Blender; such
@@ -17,7 +27,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   longer take its place or stop the import
 - Triangle strips restart at index 0xFFFF, as in the game files
 - A mesh whose position is stored in more than one vertex buffer no longer gets each vertex twice (half of them loose)
-- Each UV member of a mesh is its own UV set; the UV layer holds set 0
+- Each UV member of a mesh is its own UV set
 - Vertex members decode as SoulsFormats reads them: Half2 and Half4 UVs (packed integers, not half floats), Color,
   UByte4 and Byte4 UVs, UShort2 bone indices, Color and Short4 bone weights, and Float4 positions were read wrongly
 - Half2 and Half4 members had the wrong size, which put any member after them at the wrong place
@@ -48,6 +58,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   its faces point outwards (as in glTF, facing +Z). Before, it kept the file's coordinates unchanged, which in Blender
   gave a mirror image with its faces pointing inwards
 - Maintainer is now shintheweapon
+- UV maps are named `UVMap`, `UVMap.001` ... in set order; the one UV map was named `Float2`
+- A mesh without UV sets gets no UV map; it got one filled with (0, 1)
 - The source moved into `src/`, with a build script (`build.ps1`) and a test suite (`tests/`)
 - The release zip is named `io_import_flver-<version>.zip` (was `io_import_flver_vX.X.X.zip`)
 

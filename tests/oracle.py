@@ -216,6 +216,86 @@ def winding_mismatches(data: dict, objects: Dict[int, object], option: str) -> T
     return mismatches, checked
 
 
+def static_node(data: dict, mesh: dict, vertex: int) -> Optional[int]:
+    """
+    The node a static mesh's vertex sits in: its normal W, else its first bone index, else none.
+
+    Parameters
+    ----------
+    data : dict
+        A loaded oracle JSON.
+    mesh : dict
+        One of its meshes.
+    vertex : int
+        The vertex index.
+
+    Returns
+    -------
+    int or None
+        The node index, or None for a skinned mesh or when neither names a node.
+    """
+    if mesh['dynamic']:
+        return None
+    count = len(data['nodes'])
+    w = mesh['normal_w'][vertex]
+    node = w if 0 <= w < count else mesh['bone_indices'][vertex][0]
+    return node if 0 <= node < count else None
+
+
+def direction_in_blender(data: dict, mesh: dict, vertex: int, xyz, option: str, normal: bool = False) -> Vector:
+    """
+    A vertex's tangent or normal direction in Blender's space.
+
+    A static mesh's vertex sits in its node's space: a tangent goes through the node's 3x3 world
+    matrix, a normal through its inverse transpose, and either is then made unit length (unless
+    zero). Then the option's axis map applies, as to points; it only swaps or negates axes.
+
+    Parameters
+    ----------
+    data, mesh, vertex
+        As for :func:`static_node`.
+    xyz : sequence of float
+        The direction in FLVER space.
+    option : str
+        ``"Z_UP"`` or ``"Y_UP"``.
+    normal : bool
+        True for a normal, False for a tangent.
+
+    Returns
+    -------
+    mathutils.Vector
+    """
+    v = Vector(xyz[:3])
+    node = static_node(data, mesh, vertex)
+    if node is not None:
+        m = node_world(data['nodes'][node]).to_3x3()
+        if normal:
+            m = m.inverted_safe().transposed()
+        v = m @ v
+        if v.length > 0:
+            v.normalize()
+    return map_point(option, v)
+
+
+def uv_in_blender(uv) -> list:
+    """
+    An oracle UV as a test reads it back from Blender: Blender holds ``1 - v`` in float32, and the
+    test turns it back with ``1 - stored``.
+
+    Parameters
+    ----------
+    uv : sequence of float
+        ``(u, v)`` from the JSON.
+
+    Returns
+    -------
+    list of float
+        ``[u, 1 - float32(1 - v)]``.
+    """
+    u, v = uv
+    return [u, 1.0 - float32(1.0 - v)]
+
+
 def bones_by_node(armature) -> list:
     """
     An armature's bones in FLVER node order, by their ``flver_node_index`` custom property.
