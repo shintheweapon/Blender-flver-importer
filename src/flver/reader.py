@@ -63,6 +63,9 @@ class StructReader:
             char = self.fp.read(len(terminator))
             if char == terminator:
                 break
+            if len(char) < len(terminator):
+                # The end of the file before the string's end: a cut-short or broken file
+                raise FlverError(messages.FILE_ENDS_EARLY)
             raw_string.extend(char)
         result = raw_string.decode(encoding=encoding)
         if offset is not None:

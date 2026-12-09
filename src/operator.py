@@ -4,6 +4,7 @@ import bpy
 from bpy_extras.io_utils import ImportHelper
 from bpy.props import BoolProperty, StringProperty, CollectionProperty, EnumProperty
 from bpy.app.translations import pgettext_rpt
+import traceback
 from pathlib import Path
 
 from . import messages
@@ -54,15 +55,36 @@ class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
         z_up = (self.coordinate_system == 'Z_UP')
         connect_bones = self.connect_bones
 
-        for file in self.files:
-            file_path = Path(self.directory) / file.name
+        for file_path in self.file_paths():
             try:
                 import_flver(file_path, z_up=z_up, connect_bones=connect_bones)
             except FlverError as error:
-                text = pgettext_rpt(error.template).format(**error.fields)
-                self.report({'ERROR'}, pgettext_rpt(messages.IMPORT_FAILED).format(name=file.name, error=text))
+                self.report_failure(file_path, pgettext_rpt(error.template).format(**error.fields))
+            except Exception as error:
+                # Any other failure: report it, keep the trace in the console, go on with the next file
+                traceback.print_exc()
+                self.report_failure(file_path, f"{type(error).__name__}: {error}")
 
         return {"FINISHED"}
+
+    def file_paths(self):
+        """
+        The files to import.
+
+        Returns
+        -------
+        list of pathlib.Path
+            The files chosen in the file browser; for a call from a script
+            that sets only ``filepath``, that one file.
+        """
+        paths = [Path(self.directory) / f.name for f in self.files if f.name]
+        if not paths and self.filepath:
+            paths = [Path(self.filepath)]
+        return paths
+
+    def report_failure(self, file_path, text):
+        """Report that one file could not be imported, with the reason."""
+        self.report({'ERROR'}, pgettext_rpt(messages.IMPORT_FAILED).format(name=file_path.name, error=text))
 
 
 def menu_import(self, context):

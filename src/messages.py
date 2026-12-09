@@ -3,6 +3,7 @@
 
 SPEEDTREE = "{name} is a SpeedTree FLVER, which this add-on cannot import"
 IMPORT_FAILED = "Could not import {name}: {error}"
+FILE_ENDS_EARLY = "the file ends early; it may be cut short or not a FLVER file"
 
 
 def templates() -> dict:

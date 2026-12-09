@@ -1,5 +1,8 @@
 # Tests of the import against SoulsFormats' reading of the fixtures (tests/fixtures/*.json)
 
+import os
+import shutil
+import tempfile
 import unittest
 
 import bpy
@@ -55,6 +58,41 @@ class SpeedTreeTests(ImportCase):
         self.import_fixtures('precision')
         self.assertEqual(sorted(self.meshes()), [0])
         self.assertIsNone(self.error)
+
+
+class FileListTests(ImportCase):
+
+    def setUp(self):
+        super().setUp()
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder)
+        with open(oracle.fixture_path('precision'), 'rb') as fp:
+            data = fp.read()
+        with open(os.path.join(self.folder, 'broken.flver'), 'wb') as fp:
+            fp.write(data[:200])
+        with open(os.path.join(self.folder, 'header.flver'), 'wb') as fp:
+            fp.write(data[:40])
+        with open(os.path.join(self.folder, 'good.flver'), 'wb') as fp:
+            fp.write(data)
+
+    def test_broken_files_are_reported_and_the_next_file_still_imports(self):
+        # broken.flver ends inside a string; header.flver ends inside the header
+        try:
+            bpy.ops.import_scene.flver(directory=self.folder, files=[
+                {'name': 'broken.flver'}, {'name': 'header.flver'}, {'name': 'good.flver'}])
+        except RuntimeError as error:
+            self.error = str(error)
+        self.assertIn('good', bpy.data.collections)
+        self.assertEqual(sorted(self.meshes()), [0])
+        self.assertIsNotNone(self.error)
+        self.assertIn('broken.flver', self.error)
+        self.assertIn('ends early', self.error)
+        self.assertIn('header.flver', self.error)
+
+    def test_a_call_with_only_a_filepath_imports_that_file(self):
+        bpy.ops.import_scene.flver(filepath=os.path.join(self.folder, 'good.flver'))
+        self.assertIn('good', bpy.data.collections)
+        self.assertEqual(sorted(self.meshes()), [0])
 
 
 if __name__ == '__main__':
