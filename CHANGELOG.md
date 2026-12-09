@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Each imported mesh object has a `flver_mesh_index` custom property: the index of its mesh in the FLVER file
 
 ### Fixed
+- A SpeedTree FLVER is refused with a message naming the file, instead of an error trace
 - Simplified Chinese UI: the Coordinate System option shows the add-on's 坐标系 instead of Blender's own 坐标系统
 
 ### Changed

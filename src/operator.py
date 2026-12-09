@@ -3,8 +3,11 @@
 import bpy
 from bpy_extras.io_utils import ImportHelper
 from bpy.props import BoolProperty, StringProperty, CollectionProperty, EnumProperty
+from bpy.app.translations import pgettext_rpt
 from pathlib import Path
 
+from . import messages
+from .flver.errors import FlverError
 from .i18n_zh_hans import CONTEXT
 
 
@@ -53,7 +56,11 @@ class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
 
         for file in self.files:
             file_path = Path(self.directory) / file.name
-            import_flver(file_path, z_up=z_up, connect_bones=connect_bones)
+            try:
+                import_flver(file_path, z_up=z_up, connect_bones=connect_bones)
+            except FlverError as error:
+                text = pgettext_rpt(error.template).format(**error.fields)
+                self.report({'ERROR'}, pgettext_rpt(messages.IMPORT_FAILED).format(name=file.name, error=text))
 
         return {"FINISHED"}
 

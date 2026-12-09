@@ -1,0 +1,18 @@
+# Every report text of the add-on, as templates with named fields; plain Python.
+# The templates are also the keys of the translations.
+
+SPEEDTREE = "{name} is a SpeedTree FLVER, which this add-on cannot import"
+IMPORT_FAILED = "Could not import {name}: {error}"
+
+
+def templates() -> dict:
+    """
+    List every message template of this module.
+
+    Returns
+    -------
+    dict
+        Constant name to template, for every upper-case string constant.
+    """
+    return {name: value for name, value in globals().items()
+            if name.isupper() and isinstance(value, str)}

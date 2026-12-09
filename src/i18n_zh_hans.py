@@ -4,6 +4,8 @@
 
 from typing import Dict, Tuple
 
+from . import messages
+
 # Blender's default translation context
 DEFAULT = '*'
 # The importer options' own context. Blender looks an option's name and enum
@@ -23,6 +25,12 @@ _TEXTS = {
         "将单子骨骼连接到父骨骼（设置 use_connect）。分支骨骼不受影响。",
 }
 
+# Report texts (messages.py); reports are looked up under the default context
+_MESSAGES = {
+    messages.SPEEDTREE: "{name} 是 SpeedTree FLVER，本插件无法导入",
+    messages.IMPORT_FAILED: "无法导入 {name}：{error}",
+}
+
 
 def table() -> Dict[Tuple[str, str], str]:
     """
@@ -31,9 +39,12 @@ def table() -> Dict[Tuple[str, str], str]:
     Returns
     -------
     dict
-        ``{(context, English): Chinese}``, every text under both the default
-        context and :data:`CONTEXT`, the importer options' own.
+        ``{(context, English): Chinese}``: the option texts under both the
+        default context and :data:`CONTEXT`, the importer options' own, and
+        the report texts under the default context.
     """
-    return {(context, english): chinese
-            for context in (DEFAULT, CONTEXT)
-            for english, chinese in _TEXTS.items()}
+    entries = {(context, english): chinese
+               for context in (DEFAULT, CONTEXT)
+               for english, chinese in _TEXTS.items()}
+    entries.update({(DEFAULT, english): chinese for english, chinese in _MESSAGES.items()})
+    return entries

@@ -1,6 +1,12 @@
+import os
 import struct
 from collections import deque
 from . import model as flver
+from .errors import FlverError
+from .. import messages
+
+# The header's SpecialModifier value of SpeedTree models, which use their own vertex layouts
+SPEEDTREE_MODIFIER = -32768
 
 class StructReader:
     def __init__(self, fp):
@@ -401,6 +407,13 @@ def read_flver(file_name):
         data.popleft()  # I - reserved, can be non-zero in newer versions
         data.popleft()  # I - reserved, can be non-zero in newer versions
         unk68 = data.popleft()  # I
+        if version >= 0x20014:
+            # Two int16 here: Unk68, then SpecialModifier (-32768 marks SpeedTree models)
+            unk68, special_modifier = struct.unpack(
+                ('<' if endianness == flver.Endianness.LITTLE else '>') + 'hh',
+                struct.pack(('<' if endianness == flver.Endianness.LITTLE else '>') + 'I', unk68))
+            if special_modifier == SPEEDTREE_MODIFIER:
+                raise FlverError(messages.SPEEDTREE, name=os.path.basename(str(file_name)))
         assert unk68 in {0, 1, 2, 3, 4, 5}  # Added 5 for newer versions
         data.popleft()  # I - reserved
         data.popleft()  # I - reserved
