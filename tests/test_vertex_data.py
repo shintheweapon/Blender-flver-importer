@@ -3,6 +3,7 @@
 
 import unittest
 
+import helpers
 import oracle
 from test_decoding import ImportCase, as_float32
 
@@ -96,6 +97,63 @@ class ColourTests(ImportCase):
         self.assertEqual(data['meshes'][0]['colors'], [])
         self.import_fixtures('layouts')
         self.assertEqual(len(self.meshes()[0].data.color_attributes), 0)
+
+
+def tangent_names(number):
+    """The XYZ and W attribute names of tangent set ``number``, written out apart from the add-on."""
+    base = 'flver_tangent' if number == 0 else f'flver_tangent_{number}'
+    return base, base + '_w'
+
+
+class TangentTests(ImportCase):
+    """vertex_data: mesh 0 (skinned) has 3 tangent sets; mesh 1 (static, in rotated, scaled and
+    mirrored nodes) has one; the static fixture has none."""
+
+    def setUp(self):
+        super().setUp()
+        self.data = oracle.load_fixture('vertex_data')
+        self.import_fixtures('vertex_data')
+
+    def test_each_set_is_a_direction_and_a_w_attribute(self):
+        objects = self.meshes()
+        for index, mesh in enumerate(self.data['meshes']):
+            obj = objects[index]
+            for number, tangents in enumerate(mesh['tangents']):
+                xyz_name, w_name = tangent_names(number)
+                xyz, w = obj.data.attributes[xyz_name], obj.data.attributes[w_name]
+                self.assertEqual((xyz.data_type, xyz.domain), ('FLOAT_VECTOR', 'POINT'), xyz_name)
+                self.assertEqual((w.data_type, w.domain), ('FLOAT', 'POINT'), w_name)
+                expected = [oracle.direction_in_blender(self.data, mesh, j, t, self.option)
+                            for j, t in enumerate(tangents)]
+                got = [item.vector for item in xyz.data]
+                if mesh['dynamic']:
+                    # Only axes swapped or negated: the values stay exact
+                    self.assertEqual([as_float32(v) for v in got], [as_float32(v) for v in expected],
+                                     f'mesh {index} {xyz_name}')
+                else:
+                    far = [j for j, (g, e) in enumerate(zip(got, expected)) if (g - e).length > 1e-5]
+                    self.assertEqual(far, [], f'mesh {index} {xyz_name}')
+                # W is kept as read, also under the options' mirror
+                self.assertEqual([as_float32([item.value]) for item in w.data],
+                                 [as_float32([t[3]]) for t in tangents], f'mesh {index} {w_name}')
+            self.assertNotIn(tangent_names(len(mesh['tangents']))[0], obj.data.attributes)
+
+    def test_the_normal_w_is_an_integer_attribute(self):
+        objects = self.meshes()
+        for index, mesh in enumerate(self.data['meshes']):
+            attribute = objects[index].data.attributes['flver_normal_w']
+            self.assertEqual((attribute.data_type, attribute.domain), ('INT', 'POINT'))
+            self.assertEqual([item.value for item in attribute.data], mesh['normal_w'], f'mesh {index}')
+
+    def test_a_mesh_without_tangent_sets_has_no_tangent_attribute(self):
+        helpers.new_scene()
+        self.assertEqual(oracle.load_fixture('static')['meshes'][0]['tangents'], [])
+        self.import_fixtures('static')
+        self.assertNotIn('flver_tangent', self.meshes()[0].data.attributes)
+
+
+class TangentYUpTests(TangentTests):
+    option = 'Y_UP'
 
 
 if __name__ == '__main__':

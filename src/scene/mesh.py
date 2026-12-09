@@ -7,7 +7,7 @@ from bpy.app.translations import pgettext
 
 from .armature import bone_names_by_node
 from .axes import convert_coordinates
-from .vertex_data import add_colours, add_uv_sets
+from .vertex_data import add_colours, add_normal_w, add_tangents, add_uv_sets
 from ..flver.model import Mesh
 
 # The last FLVER version whose vertex bone indices point into a mesh palette
@@ -61,6 +61,34 @@ def vertex_bindings(flver_mesh, vertices, node_count, version):
     return bindings
 
 
+def node_matrices(flver_mesh, bindings, node_worlds):
+    """
+    Per vertex, the world matrix of the node a static mesh's vertex sits in.
+
+    One rule for every kind of vertex data: positions, normals and tangents
+    of a static mesh (Dynamic = 0) are stored in the space of the node
+    ``vertex_bindings`` gives the vertex.
+
+    Parameters
+    ----------
+    flver_mesh : Mesh
+        The FLVER mesh, for its Dynamic flag.
+    bindings : list of list of tuple
+        From :func:`vertex_bindings`.
+    node_worlds : list of mathutils.Matrix
+        Each node's world matrix in FLVER space.
+
+    Returns
+    -------
+    list
+        A ``mathutils.Matrix`` per vertex, or None for a skinned mesh's vertex
+        and for a static vertex with no node.
+    """
+    if flver_mesh.dynamic_mode != Mesh.DynamicMode.NON_DYNAMIC:
+        return [None] * len(bindings)
+    return [node_worlds[binding[0][0]] if binding else None for binding in bindings]
+
+
 def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, armature, z_up, node_worlds):
     """
     Create a Blender mesh from inflated FLVER mesh data.
@@ -79,15 +107,16 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
     material_name = flver_data.materials[flver_mesh.material_index].name
     mesh_name = f"{base_name}_{material_name}"
 
-    bindings = vertex_bindings(flver_mesh, inflated_mesh.vertices, len(flver_data.bones), flver_data.header.version)
-    static = flver_mesh.dynamic_mode == Mesh.DynamicMode.NON_DYNAMIC
+    vertices = inflated_mesh.vertices
+    bindings = vertex_bindings(flver_mesh, vertices, len(flver_data.bones), flver_data.header.version)
+    matrices = node_matrices(flver_mesh, bindings, node_worlds)
 
     # Create vertices with coordinate conversion
     verts = []
-    for position, binding in zip(inflated_mesh.vertices.positions, bindings):
+    for position, matrix in zip(vertices.positions, matrices):
         p = Vector(position)
-        if static and binding:
-            p = node_worlds[binding[0][0]] @ p
+        if matrix is not None:
+            p = matrix @ p
         verts.append(Vector(convert_coordinates(p[0], p[1], p[2], z_up)))
 
     # Create mesh
@@ -122,7 +151,9 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
         bm.free()
 
     mesh.polygons.foreach_set('use_smooth', [True] * len(mesh.polygons))
-    add_uv_sets(mesh, inflated_mesh.vertices.uv_sets)
-    add_colours(mesh, inflated_mesh.vertices.colors)
+    add_uv_sets(mesh, vertices.uv_sets)
+    add_colours(mesh, vertices.colors)
+    add_tangents(mesh, vertices.tangents, matrices, z_up)
+    add_normal_w(mesh, vertices.normal_w)
     mesh.update()
     return obj

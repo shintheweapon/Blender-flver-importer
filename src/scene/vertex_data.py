@@ -1,6 +1,10 @@
-# Writes a mesh's per-vertex data beside positions and weights: UV maps, colours and attributes
+# Writes a mesh's per-vertex data beside positions and weights: UV maps, colours, tangents and normal W
 
 from array import array
+
+from mathutils import Vector
+
+from .axes import convert_coordinates
 
 # Blender keeps at most this many UV maps on a mesh (uv_layers.new returns None past it)
 UV_MAP_LIMIT = 8
@@ -71,3 +75,86 @@ def add_colours(mesh, colour_sets):
         if number == 0:
             mesh.color_attributes.active_color = attribute
             mesh.color_attributes.render_color_index = mesh.color_attributes.active_color_index
+
+
+def blender_direction(xyz, matrix, z_up, normal=False):
+    """
+    A FLVER direction (tangent or normal) in Blender's space.
+
+    Parameters
+    ----------
+    xyz : sequence of float
+        The direction in FLVER space (only the first three values are used).
+    matrix : mathutils.Matrix or None
+        The world matrix of the node a static mesh's vertex sits in, or None.
+        A tangent goes through its 3x3, a normal through the inverse transpose
+        of it; the result is made unit length unless it is zero.
+    z_up : bool
+        The Coordinate System option; its axis map only swaps or negates axes.
+    normal : bool
+        True for a normal.
+
+    Returns
+    -------
+    tuple of float
+    """
+    x, y, z = xyz[0], xyz[1], xyz[2]
+    if matrix is not None:
+        m = matrix.to_3x3()
+        if normal:
+            m = m.inverted_safe().transposed()
+        v = m @ Vector((x, y, z))
+        if v.length > 0:
+            v.normalize()
+        x, y, z = v
+    return convert_coordinates(x, y, z, z_up)
+
+
+def tangent_names(number):
+    """The XYZ and W attribute names of tangent set ``number``: flver_tangent(_w), flver_tangent_1(_w), ..."""
+    base = 'flver_tangent' if number == 0 else f'flver_tangent_{number}'
+    return base, base + '_w'
+
+
+def add_tangents(mesh, tangent_sets, matrices, z_up):
+    """
+    Write every tangent set of a mesh as two per-vertex attributes: XYZ
+    (FLOAT_VECTOR, in Blender's space) and W (FLOAT, kept as read; under the
+    options' mirror W keeps its value, as FbxImporter's Z mirror does).
+
+    Parameters
+    ----------
+    mesh : bpy.types.Mesh
+        The mesh, with its vertices.
+    tangent_sets : list of list of tuple
+        Per set, per vertex ``(x, y, z, w)`` as decoded.
+    matrices : list
+        Per vertex, the node matrix of a static mesh's vertex, or None
+        (``mesh.node_matrices``).
+    z_up : bool
+        The Coordinate System option.
+    """
+    for number, tangents in enumerate(tangent_sets):
+        xyz_name, w_name = tangent_names(number)
+        xyz = mesh.attributes.new(xyz_name, 'FLOAT_VECTOR', 'POINT')
+        xyz.data.foreach_set('vector', [c for t, matrix in zip(tangents, matrices)
+                                        for c in blender_direction(t, matrix, z_up)])
+        w = mesh.attributes.new(w_name, 'FLOAT', 'POINT')
+        w.data.foreach_set('value', [t[3] for t in tangents])
+
+
+def add_normal_w(mesh, normal_w):
+    """
+    Write each vertex's normal W, as read, as the INT attribute flver_normal_w.
+
+    Parameters
+    ----------
+    mesh : bpy.types.Mesh
+        The mesh, with its vertices.
+    normal_w : list
+        Per vertex, the normal W, or None where the layout has no normal.
+    """
+    if any(w is None for w in normal_w):
+        return
+    attribute = mesh.attributes.new('flver_normal_w', 'INT', 'POINT')
+    attribute.data.foreach_set('value', normal_w)

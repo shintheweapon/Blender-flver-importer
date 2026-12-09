@@ -205,6 +205,31 @@ class VertexDataLocalTests(unittest.TestCase):
             elif flat_f32(self.point_values(attribute, 'color', 4)) != flat_f32(expected):
                 wrong.append(f'mesh {index}: colour set {number}')
 
+    def check_tangents(self, data, obj, mesh, wrong):
+        """Each tangent set as flver_tangent(_n) in Blender's space and flver_tangent(_n)_w as read;
+        the normal W as flver_normal_w."""
+        index = obj['flver_mesh_index']
+        attributes = obj.data.attributes
+        for number, tangents in enumerate(mesh['tangents']):
+            base = 'flver_tangent' if number == 0 else f'flver_tangent_{number}'
+            if base not in attributes or base + '_w' not in attributes:
+                wrong.append(f'mesh {index}: no {base}')
+                continue
+            got = self.point_values(attributes[base], 'vector', 3)
+            expected = [oracle.direction_in_blender(data, mesh, j, t, 'Z_UP') for j, t in enumerate(tangents)]
+            if mesh['dynamic']:
+                if flat_f32(got) != flat_f32(expected):
+                    wrong.append(f'mesh {index}: {base}')
+            elif any((Vector(g) - e).length > 1e-5 for g, e in zip(got, expected)):
+                wrong.append(f'mesh {index}: {base} (static)')
+            if flat_f32(self.point_values(attributes[base + '_w'], 'value', 1)) != flat_f32([[t[3]] for t in tangents]):
+                wrong.append(f'mesh {index}: {base}_w')
+        if f'flver_tangent_{len(mesh["tangents"])}' in attributes:
+            wrong.append(f'mesh {index}: more tangent attributes than sets')
+        normal_w = attributes.get('flver_normal_w')
+        if normal_w is None or [int(v[0]) for v in self.point_values(normal_w, 'value', 1)] != mesh['normal_w']:
+            wrong.append(f'mesh {index}: flver_normal_w')
+
     def check_role(self, role):
         path = helpers.local_path(role)
         data = oracle.load_local(role)
@@ -218,6 +243,7 @@ class VertexDataLocalTests(unittest.TestCase):
         for index, mesh in oracle.drawable_meshes(data):
             self.check_uv_sets(objects[index], mesh, wrong)
             self.check_colours(objects[index], mesh, wrong)
+            self.check_tangents(data, objects[index], mesh, wrong)
         self.assertEqual(wrong, [])
 
     def test_every_role(self):
