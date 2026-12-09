@@ -6,6 +6,10 @@ from typing import Dict, Tuple
 
 # Blender's default translation context
 DEFAULT = '*'
+# The importer options' own context. Blender looks an option's name and enum
+# items up in the property's context; with the default one, its own catalog
+# wins for "Coordinate System" (坐标系统) over this table's 坐标系.
+CONTEXT = 'FLVER'
 
 _TEXTS = {
     "Coordinate System": "坐标系",
@@ -27,7 +31,9 @@ def table() -> Dict[Tuple[str, str], str]:
     Returns
     -------
     dict
-        ``{(context, English): Chinese}``, every text under the default
-        context.
+        ``{(context, English): Chinese}``, every text under both the default
+        context and :data:`CONTEXT`, the importer options' own.
     """
-    return {(DEFAULT, english): chinese for english, chinese in _TEXTS.items()}
+    return {(context, english): chinese
+            for context in (DEFAULT, CONTEXT)
+            for english, chinese in _TEXTS.items()}

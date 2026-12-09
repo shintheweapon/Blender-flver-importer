@@ -5,6 +5,8 @@ from bpy_extras.io_utils import ImportHelper
 from bpy.props import BoolProperty, StringProperty, CollectionProperty, EnumProperty
 from pathlib import Path
 
+from .i18n_zh_hans import CONTEXT
+
 
 class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
     bl_idname = "import_scene.flver"
@@ -27,6 +29,7 @@ class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
 
     coordinate_system: EnumProperty(
         name="Coordinate System",
+        translation_context=CONTEXT,
         items=[
             ('Z_UP', "Z-up (Blender)", "Convert to Blender's Z-up coordinate system"),
             ('Y_UP', "Y-up (Native)", "Keep FromSoftware's Y-up coordinate system"),
@@ -36,6 +39,7 @@ class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
 
     connect_bones: BoolProperty(
         name="Connect Child Bones",
+        translation_context=CONTEXT,
         description="Connect single-child bones to their parent (sets use_connect). "
                     "Branching bones are unaffected.",
         default=True,
