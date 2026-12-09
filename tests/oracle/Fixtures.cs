@@ -48,7 +48,7 @@ static class Fixtures
     // Vertex i of a mesh, with values that differ per vertex and survive the packed types
     static FLVER.Vertex Vertex(int i)
     {
-        var v = new FLVER.Vertex(2, 1, 1);
+        var v = new FLVER.Vertex(2, 2, 1);
         // Not on one line for any three consecutive vertices, so every triangle has an area
         v.Position = new Vector3(0.5f * i + 0.125f, 0.25f * (i * i % 5), -0.375f * (i % 2));
         float a = 0.4f * i;
@@ -57,6 +57,7 @@ static class Fixtures
         v.UVs.Add(new Vector3(0.125f * i, 1.0f - 0.25f * i, 0));
         v.UVs.Add(new Vector3(0.5f + 0.0625f * i, 0.0625f * i, 0));
         v.Tangents.Add(new Vector4(1, 0, 0, -1));
+        v.Tangents.Add(new Vector4(0, 0, 1, 1));
         v.Bitangent = new Vector4(0, 0, 1, 1);
         v.Colors.Add(new FLVER.VertexColor(1.0f, 0.5f, 0.25f, 0.75f));
         v.BoneIndices[0] = i % 4; v.BoneIndices[1] = (i + 1) % 4; v.BoneIndices[2] = 0; v.BoneIndices[3] = 0;
@@ -96,10 +97,14 @@ static class Fixtures
             (LS.Bitangent, new[] { LT.Color, LT.UByte4, LT.UByte4Norm, LT.Byte4E }),
             (LS.VertexColor, new[] { LT.Float4, LT.Color, LT.UByte4Norm }),
         };
+        // A Byte4E tangent after the tested member: its offset (from the tested member's size) is checked by readers,
+        // and a wrong size shows as a wrong offset
         foreach (var (s, types) in pairs)
             foreach (var t in types)
             {
-                int l = s == LS.Position ? Layout(f, (t, s)) : Layout(f, (LT.Float3, LS.Position), (t, s));
+                int l = s == LS.Position
+                    ? Layout(f, (t, s), (LT.Byte4E, LS.Tangent))
+                    : Layout(f, (LT.Float3, LS.Position), (t, s), (LT.Byte4E, LS.Tangent));
                 Mesh(f, 3, new List<int> { 0, 1, 2 }, true, l);
             }
         return f;

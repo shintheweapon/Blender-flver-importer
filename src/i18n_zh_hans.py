@@ -30,6 +30,7 @@ _MESSAGES = {
     messages.SPEEDTREE: "{name} 是 SpeedTree FLVER，本插件无法导入",
     messages.IMPORT_FAILED: "无法导入 {name}：{error}",
     messages.FILE_ENDS_EARLY: "文件提前结束；它可能不完整，或不是 FLVER 文件",
+    messages.UNSUPPORTED_MEMBER: "顶点成员的语义为 {semantic}、存储类型为 {type}，无法读取",
 }
 
 

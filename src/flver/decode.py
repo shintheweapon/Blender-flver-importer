@@ -2,6 +2,8 @@
 
 import struct
 
+from .. import messages
+from .errors import FlverError
 from .model import InflatedMesh, IndexBuffer, VertexBufferStructMember
 
 
@@ -50,8 +52,117 @@ def triangulate(index_buffer, vertex_count):
 _AT = VertexBufferStructMember.AttributeType
 _DT = VertexBufferStructMember.DataType
 
-# Members that hold one value per vertex. When a mesh's vertex buffers hold the
-# same one twice, the later buffer's value stands, as in SoulsFormats' Vertex.Read.
+
+# --- Member decoders, after SoulsFormats' FLVER.Vertex.Read -----------------
+# Each takes (buffer, offset, uv_factor) and returns the member's value.
+
+def _ints(fmt):
+    return lambda buf, o, f: tuple(struct.unpack_from('<' + fmt, buf, o))
+
+
+def _byte_norm(b):
+    """SoulsFormats' ReadByteNorm: (byte - 127) / 127."""
+    return (b - 127) / 127.0
+
+
+def _normal_from_bytes(buf, o, f):
+    """XYZ as ReadByteNorm, then W as a byte (Color, UByte4, UByte4Norm, Byte4E normals)."""
+    x, y, z, w = struct.unpack_from('<BBBB', buf, o)
+    return (_byte_norm(x), _byte_norm(y), _byte_norm(z)), w
+
+
+def _normal_byte4(buf, o, f):
+    """W as a byte first, then Z, Y, X as signed bytes / 127 (Byte4 normals)."""
+    w, z, y, x = struct.unpack_from('<Bbbb', buf, o)
+    return (x / 127.0, y / 127.0, z / 127.0), w
+
+
+def _normal_short4_norm(buf, o, f):
+    x, y, z, w = struct.unpack_from('<hhhh', buf, o)
+    return (x / 32767.0, y / 32767.0, z / 32767.0), w
+
+
+def _normal_half4(buf, o, f):
+    """SoulsFormats' ReadUShortNormXYZ: (ushort - 32767) / 32767, then W as an int16."""
+    x, y, z = struct.unpack_from('<HHH', buf, o)
+    w, = struct.unpack_from('<h', buf, o + 6)
+    return ((x - 32767) / 32767.0, (y - 32767) / 32767.0, (z - 32767) / 32767.0), w
+
+
+def _f32(x):
+    """The nearest float32 value."""
+    return struct.unpack('<f', struct.pack('<f', x))[0]
+
+
+def _normal_ushort4(buf, o, f):
+    """SoulsFormats' ReadShortNormXYZAC6: int16 / 127 - 1 in float32 steps, then W as an int16."""
+    x, y, z, w = struct.unpack_from('<hhhh', buf, o)
+    return tuple(_f32(_f32(c / 127.0) - 1.0) for c in (x, y, z)), w
+
+
+def _normal_float4(buf, o, f):
+    x, y, z, w = struct.unpack_from('<ffff', buf, o)
+    return (x, y, z), int(w)
+
+
+def _weights_short4(buf, o, f):
+    """Unsigned shorts with the top bit flipped, / 65535."""
+    return tuple(((v - 0x8000) if v >= 0x8000 else (v + 0x8000)) / 65535.0
+                 for v in struct.unpack_from('<HHHH', buf, o))
+
+
+def _uv_int16_pair(buf, o, f):
+    """Two int16 / uv_factor: SoulsFormats reads Color, UByte4, Byte4, Short2 and Half2 UVs this way."""
+    u, v = struct.unpack_from('<hh', buf, o)
+    return (u / f, v / f)
+
+
+def _uv_int16_two_pairs(buf, o, f):
+    a, b, c, d = struct.unpack_from('<hhhh', buf, o)
+    return (a / f, b / f, c / f, d / f)
+
+
+DECODERS = {
+    (_AT.POSITION, _DT.FLOAT3): lambda buf, o, f: struct.unpack_from('<fff', buf, o),
+    (_AT.POSITION, _DT.FLOAT4): lambda buf, o, f: struct.unpack_from('<fff', buf, o),
+
+    (_AT.BONE_WEIGHTS, _DT.COLOR): lambda buf, o, f: tuple(b / 127.0 for b in struct.unpack_from('<bbbb', buf, o)),
+    (_AT.BONE_WEIGHTS, _DT.UBYTE4_NORM): lambda buf, o, f: tuple(b / 255.0 for b in struct.unpack_from('<BBBB', buf, o)),
+    (_AT.BONE_WEIGHTS, _DT.SHORT4): _weights_short4,
+    (_AT.BONE_WEIGHTS, _DT.SHORT4_NORM): lambda buf, o, f: tuple(s / 32767.0 for s in struct.unpack_from('<hhhh', buf, o)),
+
+    (_AT.BONE_INDICES, _DT.UBYTE4): _ints('BBBB'),
+    (_AT.BONE_INDICES, _DT.USHORT2): lambda buf, o, f: struct.unpack_from('<HH', buf, o) + (0, 0),
+    (_AT.BONE_INDICES, _DT.USHORT4): _ints('HHHH'),
+    (_AT.BONE_INDICES, _DT.BYTE4E): _ints('BBBB'),
+    (_AT.BONE_INDICES, _DT.BYTE4): _ints('BBBB'),
+
+    (_AT.NORMAL, _DT.FLOAT3): lambda buf, o, f: (struct.unpack_from('<fff', buf, o), 0),
+    (_AT.NORMAL, _DT.FLOAT4): _normal_float4,
+    (_AT.NORMAL, _DT.COLOR): _normal_from_bytes,
+    (_AT.NORMAL, _DT.UBYTE4): _normal_from_bytes,
+    (_AT.NORMAL, _DT.UBYTE4_NORM): _normal_from_bytes,
+    (_AT.NORMAL, _DT.BYTE4E): _normal_from_bytes,
+    (_AT.NORMAL, _DT.BYTE4): _normal_byte4,
+    (_AT.NORMAL, _DT.SHORT4_NORM): _normal_short4_norm,
+    (_AT.NORMAL, _DT.HALF4): _normal_half4,
+    (_AT.NORMAL, _DT.USHORT4): _normal_ushort4,
+
+    (_AT.UV, _DT.FLOAT2): lambda buf, o, f: struct.unpack_from('<ff', buf, o),
+    (_AT.UV, _DT.FLOAT3): lambda buf, o, f: struct.unpack_from('<ff', buf, o),
+    (_AT.UV, _DT.FLOAT4): lambda buf, o, f: struct.unpack_from('<ffff', buf, o),
+    (_AT.UV, _DT.COLOR): _uv_int16_pair,
+    (_AT.UV, _DT.UBYTE4): _uv_int16_pair,
+    (_AT.UV, _DT.BYTE4): _uv_int16_pair,
+    (_AT.UV, _DT.UBYTE4_NORM): lambda buf, o, f: tuple(b / 255.0 for b in struct.unpack_from('<BBBB', buf, o)),
+    (_AT.UV, _DT.SHORT2): _uv_int16_pair,
+    (_AT.UV, _DT.HALF2): _uv_int16_pair,
+    (_AT.UV, _DT.SHORT4): _uv_int16_two_pairs,
+    (_AT.UV, _DT.HALF4): _uv_int16_two_pairs,
+}
+
+# Members kept one value per vertex. When a mesh's vertex buffers hold the same
+# one twice, the later buffer's value stands, as in SoulsFormats' Vertex.Read.
 PER_VERTEX = {
     _AT.POSITION: 'positions',
     _AT.BONE_WEIGHTS: 'bone_weights',
@@ -60,6 +171,31 @@ PER_VERTEX = {
 
 # UV member types that hold two UV sets (SoulsFormats adds two UVs for each)
 TWO_UV_SETS = {_DT.FLOAT4, _DT.UBYTE4_NORM, _DT.SHORT4, _DT.HALF4}
+
+
+def uv_factor(version):
+    """The divisor of packed UVs: 2048 from version 0x2000E, else 1024 (SoulsFormats' VertexBuffer)."""
+    return 2048.0 if version >= 0x2000E else 1024.0
+
+
+def decoder(member):
+    """
+    The decoder of one layout member.
+
+    Raises
+    ------
+    FlverError
+        When SoulsFormats does not read this semantic and type pair either.
+    """
+    try:
+        return DECODERS[(member.attribute_type, member.data_type)]
+    except KeyError:
+        raise FlverError(messages.UNSUPPORTED_MEMBER, semantic=member.attribute_type.name,
+                         type=member.data_type.name) from None
+
+
+# Semantics read so far; the others (tangents, bitangents, colours) are skipped by their size
+READ = set(PER_VERTEX) | {_AT.NORMAL, _AT.UV}
 
 
 def inflate_vertex_buffer(vertex_buffer, vertices, layout, version):
@@ -72,8 +208,8 @@ def inflate_vertex_buffer(vertex_buffer, vertices, layout, version):
         The buffer, with ``vertex_count`` vertices.
     vertices : InflatedMesh.Vertices
         The mesh's lists, made for ``vertex_count`` vertices. Position, bone
-        weights and bone indices are set per vertex; each UV member adds one
-        or two UV sets to ``uv_sets``.
+        weights, bone indices, normal and normal W are set per vertex; each
+        UV member adds one or two UV sets to ``uv_sets``.
     layout : list of VertexBufferStructMember
         The buffer's member layout.
     version : int
@@ -85,73 +221,23 @@ def inflate_vertex_buffer(vertex_buffer, vertices, layout, version):
     assert len(vertex_buffer.buffer_data) % vertex_buffer.struct_size == 0
 
     count = vertex_buffer.vertex_count
+    stride = vertex_buffer.struct_size
+    buf = vertex_buffer.buffer_data
+    factor = uv_factor(version)
     for member in layout:
+        if member.attribute_type not in READ:
+            continue
+        decode = decoder(member)
+        values = [decode(buf, i * stride + member.struct_offset, factor) for i in range(count)]
         if member.attribute_type in PER_VERTEX:
-            target = getattr(vertices, PER_VERTEX[member.attribute_type])
-            for i in range(count):
-                target[i] = unpack(member, vertex_buffer.buffer_data, i * vertex_buffer.struct_size, version)
-        elif member.attribute_type == _AT.UV:
-            values = [unpack(member, vertex_buffer.buffer_data, i * vertex_buffer.struct_size, version)
-                      for i in range(count)]
+            getattr(vertices, PER_VERTEX[member.attribute_type])[:] = [tuple(v) for v in values]
+        elif member.attribute_type == _AT.NORMAL:
+            vertices.normals[:] = [tuple(n) for n, w in values]
+            vertices.normal_w[:] = [w for n, w in values]
+        else:
             vertices.uv_sets.append([tuple(v[0:2]) for v in values])
             if member.data_type in TWO_UV_SETS:
                 vertices.uv_sets.append([tuple(v[2:4]) for v in values])
-
-
-def unpack(member, buf, offset, version):
-    if version >= 0x2000F:
-        uv_divisor = 2048.0
-    else:
-        uv_divisor = 1024.0
-    offset += member.struct_offset
-
-    # Float types
-    if member.data_type == VertexBufferStructMember.DataType.FLOAT1:
-        return struct.unpack_from("f", buf, offset)[0]
-    if member.data_type == VertexBufferStructMember.DataType.FLOAT2:
-        return tuple(struct.unpack_from("ff", buf, offset))
-    if member.data_type == VertexBufferStructMember.DataType.FLOAT3:
-        return tuple(struct.unpack_from("fff", buf, offset))
-    if member.data_type == VertexBufferStructMember.DataType.FLOAT4:
-        return tuple(struct.unpack_from("ffff", buf, offset))
-
-    # Byte types
-    if member.data_type in {VertexBufferStructMember.DataType.COLOR, VertexBufferStructMember.DataType.UBYTE4}:
-        return tuple(struct.unpack_from("BBBB", buf, offset))
-    if member.data_type == VertexBufferStructMember.DataType.BYTE4:
-        return tuple(struct.unpack_from("bbbb", buf, offset))
-    if member.data_type == VertexBufferStructMember.DataType.UBYTE4_NORM:
-        values = struct.unpack_from("BBBB", buf, offset)
-        return tuple(v / 255.0 for v in values)
-    if member.data_type == VertexBufferStructMember.DataType.BYTE4_NORM:
-        values = struct.unpack_from("bbbb", buf, offset)
-        return tuple(v / 127.0 for v in values)
-    if member.data_type == VertexBufferStructMember.DataType.BYTE4E:
-        return tuple(struct.unpack_from("BBBB", buf, offset))
-
-    # Short types (used for UV coordinates and bone indices)
-    if member.data_type == VertexBufferStructMember.DataType.SHORT2:
-        uv = struct.unpack_from("hh", buf, offset)
-        return tuple(component / uv_divisor for component in uv)
-    if member.data_type == VertexBufferStructMember.DataType.SHORT4:
-        uv = struct.unpack_from("hhhh", buf, offset)
-        return tuple(component / uv_divisor for component in uv)
-    if member.data_type == VertexBufferStructMember.DataType.USHORT2:
-        uv = struct.unpack_from("HH", buf, offset)
-        return tuple(component / uv_divisor for component in uv)
-    if member.data_type == VertexBufferStructMember.DataType.USHORT4:
-        return tuple(struct.unpack_from("HHHH", buf, offset))
-    if member.data_type == VertexBufferStructMember.DataType.SHORT4_NORM:
-        values = struct.unpack_from("hhhh", buf, offset)
-        return tuple(v / 32767.0 for v in values)
-
-    # Half precision floats
-    if member.data_type == VertexBufferStructMember.DataType.HALF2:
-        return tuple(struct.unpack_from("ee", buf, offset))
-    if member.data_type == VertexBufferStructMember.DataType.HALF4:
-        return tuple(struct.unpack_from("eeee", buf, offset))
-
-    raise Exception(f'Unsupported type {member.data_type}')
 
 
 # For every mesh, combine all index buffers into a single index buffer and

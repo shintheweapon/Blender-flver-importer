@@ -189,6 +189,55 @@ class DecodeTests(unittest.TestCase):
         for got, expected in zip(vertices.uv_sets, data['uvs']):
             self.assertEqual([as_float32(uv) for uv in got], [as_float32(uv) for uv in expected])
 
+    def test_every_member_type_decodes_as_soulsformats_reads_it(self):
+        # layouts: mesh i holds LAYOUT_PAIRS[i] (beside a Float3 position), as tests/oracle/Fixtures.cs builds it
+        data = oracle.load_fixture('layouts')['meshes']
+        meshes = self.inflate('layouts')
+        self.assertEqual(len(meshes), len(LAYOUT_PAIRS))
+        wrong = []
+        for (semantic, kind), inflated, expected in zip(LAYOUT_PAIRS, meshes, data):
+            try:
+                got, want = self.decoded_pair(semantic, inflated.vertices, expected)
+            except (TypeError, IndexError) as error:
+                got, want = f'{type(error).__name__}: {error}', 'a value'
+            if got != want:
+                wrong.append(f'{semantic} {kind}: {str(got)[:80]} != {str(want)[:80]}')
+        if wrong:
+            self.fail('member types that decode differently from SoulsFormats:\n' + '\n'.join(wrong))
+
+    @staticmethod
+    def decoded_pair(semantic, v, expected):
+        """The decoder's and the oracle's values for one semantic, both rounded to float32."""
+        if semantic == 'Position':
+            return [as_float32(p) for p in v.positions], [as_float32(p) for p in expected['position']]
+        if semantic == 'BoneWeights':
+            return [as_float32(w) for w in v.bone_weights], [as_float32(w) for w in expected['bone_weights']]
+        if semantic == 'BoneIndices':
+            return [list(i) for i in v.bone_indices], expected['bone_indices']
+        if semantic == 'Normal':
+            return ([(as_float32(n), w) for n, w in zip(v.normals, v.normal_w)],
+                    [(as_float32(n), w) for n, w in zip(expected['normal'], expected['normal_w'])])
+        if semantic == 'UV':
+            return ([[as_float32(uv) for uv in s] for s in v.uv_sets],
+                    [[as_float32(uv) for uv in s] for s in expected['uvs']])
+        # Tangent, Bitangent, VertexColor: not imported yet; the position after them must still be right
+        return [as_float32(p) for p in v.positions], [as_float32(p) for p in expected['position']]
+
+
+# The order of tests/oracle/Fixtures.cs Layouts(), written out again here
+LAYOUT_PAIRS = (
+    [('Position', t) for t in ('Float3', 'Float4')]
+    + [('BoneWeights', t) for t in ('Color', 'UByte4Norm', 'Short4', 'Short4Norm')]
+    + [('BoneIndices', t) for t in ('UByte4', 'UShort2', 'UShort4', 'Byte4E', 'Byte4')]
+    + [('Normal', t) for t in ('Float3', 'Float4', 'Color', 'UByte4', 'Byte4', 'UByte4Norm', 'Short4Norm', 'Half4',
+                               'Byte4E', 'UShort4')]
+    + [('UV', t) for t in ('Float2', 'Float3', 'Float4', 'Color', 'UByte4', 'Byte4', 'UByte4Norm', 'Short2', 'Half2',
+                           'Short4', 'Half4')]
+    + [('Tangent', t) for t in ('Float4', 'Color', 'UByte4', 'UByte4Norm', 'Byte4Norm', 'Short4Norm', 'Byte4E')]
+    + [('Bitangent', t) for t in ('Color', 'UByte4', 'UByte4Norm', 'Byte4E')]
+    + [('VertexColor', t) for t in ('Float4', 'Color', 'UByte4Norm')]
+)
+
 
 def oracle_uv_in_blender(uv):
     """An oracle UV after Blender's V flip and back (1 - (1 - v)), as float32 arithmetic gives it."""

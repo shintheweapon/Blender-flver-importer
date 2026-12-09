@@ -193,6 +193,7 @@ class VertexBufferStructMember:
         self.index = index
 
     def size(self):
+        """The member's size in bytes, as SoulsFormats' LayoutMember.Size gives it."""
         if self.data_type == self.DataType.FLOAT1:
             return 4
         if self.data_type in {
@@ -204,6 +205,7 @@ class VertexBufferStructMember:
                 self.DataType.SHORT2,
                 self.DataType.USHORT2,
                 self.DataType.BYTE4E,
+                self.DataType.HALF2,
         }:
             return 4
         if self.data_type in {
@@ -211,18 +213,15 @@ class VertexBufferStructMember:
                 self.DataType.SHORT4,
                 self.DataType.USHORT4,
                 self.DataType.SHORT4_NORM,
-                self.DataType.HALF2,
+                self.DataType.HALF4,
         }:
             return 8
         if self.data_type == self.DataType.FLOAT3:
             return 12
-        if self.data_type in {
-                self.DataType.FLOAT4,
-                self.DataType.HALF4,
-        }:
+        if self.data_type == self.DataType.FLOAT4:
             return 16
         if self.data_type == self.DataType.EDGE_COMPRESSED:
-            return 0  # EdgeCompressed is handled separately
+            return 1  # As SoulsFormats; its data sits in edge-compressed buffers, which are not read
         raise Exception(f"unknown size for data type: {self.data_type}")
 
 
@@ -248,6 +247,8 @@ class InflatedMesh:
             self.positions = [None] * count
             self.bone_weights = [None] * count
             self.bone_indices = [None] * count
+            self.normals = [None] * count
+            self.normal_w = [None] * count
             self.uv_sets = []
 
     def __init__(self, vertex_count=0):
