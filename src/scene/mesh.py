@@ -5,6 +5,7 @@ import bmesh
 from mathutils import Vector
 from bpy.app.translations import pgettext
 
+from .armature import bone_names_by_node
 from .axes import convert_coordinates
 
 
@@ -40,10 +41,11 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
             "Armature")).object = armature
         obj.parent = armature
 
-        # Create vertex groups for ALL bones in skeleton
-        # (Elden Ring Nightreign vertex buffer uses global bone indices directly)
-        for bone in flver_data.bones:
-            obj.vertex_groups.new(name=bone.name)
+        # One vertex group per node, in node order, so a group's index is its node's index.
+        # Named as Blender named the bone made for that node: duplicate node names
+        # become "name.001" and so on, and the group must match.
+        for name in bone_names_by_node(armature):
+            obj.vertex_groups.new(name=name)
 
     # Use bmesh for UVs and bone weights
     bm = bmesh.new()

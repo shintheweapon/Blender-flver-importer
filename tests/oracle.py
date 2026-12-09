@@ -161,3 +161,13 @@ def float32(x: float) -> float:
 def by_index(objects) -> Dict[int, object]:
     """Mesh objects keyed by their ``flver_mesh_index`` custom property."""
     return {o['flver_mesh_index']: o for o in objects if 'flver_mesh_index' in o}
+
+
+def bones_by_node(armature) -> list:
+    """
+    An armature's bones in FLVER node order, by their ``flver_node_index`` custom property.
+
+    Blender keeps its own bone order (roots first), so list order says nothing about nodes.
+    """
+    bones = {b['flver_node_index']: b for b in armature.data.bones}
+    return [bones[i] for i in range(len(bones))]

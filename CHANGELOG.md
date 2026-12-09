@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - Each imported mesh object has a `flver_mesh_index` custom property: the index of its mesh in the FLVER file
+- Each bone has a `flver_node_index` custom property: the index of its node in the FLVER file (Blender keeps its own
+  bone order)
 
 ### Fixed
 - Meshes made only of degenerate triangles (a vertex repeated, as some mods use to hide a mesh) crashed Blender; such
@@ -20,6 +22,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   UByte4 and Byte4 UVs, UShort2 bone indices, Color and Short4 bone weights, and Float4 positions were read wrongly
 - Half2 and Half4 members had the wrong size, which put any member after them at the wrong place
 - Packed UVs use the larger scale from FLVER version 0x2000E, as SoulsFormats does (was 0x2000F)
+- Every node becomes a bone: bones were placed by walking child and sibling links from the first node, which most
+  files do not link that way, and the bones it missed were left without length and deleted by Blender
+- Node scale is applied to bone positions
+- Weights of nodes with the same name land on the right bone
+- No bone is left without length (Blender deletes such bones), also when Connect Child Bones meets a child on its
+  parent's position
 - A FLVER file that is cut short no longer hangs Blender; it is reported as ending early
 - When one of several chosen files fails to import, the failure is reported with the file's name and the other files
   still import

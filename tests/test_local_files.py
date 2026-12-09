@@ -1,10 +1,14 @@
 # Imports real game and mod files listed in tests/local_paths.json (git-ignored); each test skips
 # when its file or its oracle reading (tests/make_oracle.py local) is missing on this machine.
 
+import os
 import unittest
+
+import bpy
 
 import helpers
 import oracle
+import src
 from src.flver.decode import inflate
 from src.flver.reader import read_flver
 
@@ -63,6 +67,49 @@ class DecodeLocalTests(unittest.TestCase):
                 if got != want:
                     wrong.append(f'mesh {index} {what}')
         self.assertEqual(wrong, [])
+
+    def test_every_role(self):
+        for role in ROLES:
+            with self.subTest(role=role):
+                self.check_role(role)
+
+
+class BoneLocalTests(unittest.TestCase):
+    """Every node becomes a bone, with its head at the node's world position (Z-up)."""
+
+    def setUp(self):
+        helpers.new_scene()
+        src.register()
+
+    def tearDown(self):
+        src.unregister()
+
+    def check_role(self, role):
+        path = helpers.local_path(role)
+        data = oracle.load_local(role)
+        if path is None or data is None:
+            self.skipTest(f'no "{role}" file or oracle reading on this machine')
+        helpers.new_scene()
+        folder, name = os.path.split(path)
+        bpy.ops.import_scene.flver(directory=folder, files=[{'name': name}], coordinate_system='Z_UP')
+        armature = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+        self.assertEqual(len(armature.data.bones), len(data['nodes']))
+        far = [bone.name for bone, node in zip(oracle.bones_by_node(armature), data['nodes'])
+               if (bone.head_local - oracle.map_point('Z_UP', oracle.node_world(node).translation)).length > 1e-4]
+        self.assertEqual(far, [])
+        # Skinned vertices with weights: the weighted groups are the bones of the oracle's bone indices
+        names = [b.name for b in oracle.bones_by_node(armature)]
+        objects = oracle.by_index(o for o in bpy.data.objects if o.type == 'MESH')
+        wrong = 0
+        for index, mesh in oracle.drawable_meshes(data):
+            if not mesh['dynamic'] or data['version'] <= 0x20010:
+                continue
+            obj = objects[index]
+            for vertex, indices, weights in zip(obj.data.vertices, mesh['bone_indices'], mesh['bone_weights']):
+                expected = {names[i] for i, w in zip(indices, weights) if w > 0}
+                if expected and {obj.vertex_groups[g.group].name for g in vertex.groups if g.weight > 0} != expected:
+                    wrong += 1
+        self.assertEqual(wrong, 0)
 
     def test_every_role(self):
         for role in ROLES:

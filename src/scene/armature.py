@@ -5,6 +5,34 @@ from mathutils import Matrix, Vector
 
 from .axes import convert_coordinates
 
+# Bone length before the geometric pass sets the direction, in metres
+PLACEHOLDER_LENGTH = 0.05
+# Shortest bone kept: shorter ones are given PLACEHOLDER_LENGTH along +Z
+MIN_LENGTH = 0.001
+# The custom property on each bone holding its FLVER node index
+NODE_INDEX = 'flver_node_index'
+
+
+def bone_names_by_node(armature):
+    """
+    The armature's bone names, in FLVER node order.
+
+    Parameters
+    ----------
+    armature : bpy.types.Object
+        An armature made by :func:`create_armature`.
+
+    Returns
+    -------
+    list of str
+        Entry ``i`` is the name of the bone made for node ``i``.
+    """
+    names = [None] * len(armature.data.bones)
+    for bone in armature.data.bones:
+        names[bone[NODE_INDEX]] = bone.name
+    return names
+
+
 def get_rotation_matrix(bone):
     """Get rotation matrix from bone's rotation (Y, Z, X order)."""
     return (
@@ -38,44 +66,21 @@ def create_armature(name, collection, flver_data, z_up, connect_bones=False):
     bpy.context.view_layer.objects.active = armature
     bpy.ops.object.editmode_toggle()
 
-    # Create all edit bones first
-    root_bones = []
-    for f_bone in flver_data.bones:
-        bone = armature.data.edit_bones.new(f_bone.name)
-        if f_bone.parent_index < 0:
-            root_bones.append(bone)
-
-    # Process bones using parent chain traversal to set head positions and hierarchy
-    def transform_bone(bone_index, parent_matrix):
-        if bone_index < 0 or bone_index >= len(flver_data.bones):
-            return
-
-        flver_bone = flver_data.bones[bone_index]
-        edit_bone = armature.data.edit_bones[bone_index]
-
-        # Set parent if valid
-        if 0 <= flver_bone.parent_index < len(flver_data.bones):
-            edit_bone.parent = armature.data.edit_bones[flver_bone.parent_index]
-
-        # Compute accumulated world-space matrix for this bone
-        translation_vector = Vector(flver_bone.translation)
-        child_matrix = parent_matrix @ Matrix.Translation(translation_vector) @ get_rotation_matrix(flver_bone)
-
-        # Head position from parent matrix; tail is a placeholder (overridden by geometric pass)
-        head = parent_matrix @ translation_vector
-        tail = head + child_matrix.to_3x3() @ Vector((0, 0.05, 0))
-
+    # One edit bone per node, in node order (Blender renames duplicate names, e.g. "dup.001")
+    nodes = flver_data.bones
+    edit_bones = [armature.data.edit_bones.new(node.name) for node in nodes]
+    worlds = node_world_matrices(nodes)
+    for index, (node, edit_bone, world) in enumerate(zip(nodes, edit_bones, worlds)):
+        # Blender keeps its own bone order (roots first), so each bone carries its node's index
+        edit_bone[NODE_INDEX] = index
+        if 0 <= node.parent_index < len(nodes):
+            edit_bone.parent = edit_bones[node.parent_index]
+        # Head at the node's world position; the tail is a placeholder along the node's
+        # rotated +Y (scale left out), reset by the geometric pass below
+        head = world.translation
+        tail = head + world.to_quaternion() @ Vector((0, PLACEHOLDER_LENGTH, 0))
         edit_bone.head = convert_coordinates(head[0], head[1], head[2], z_up)
         edit_bone.tail = convert_coordinates(tail[0], tail[1], tail[2], z_up)
-
-        # Process child and sibling
-        if flver_bone.child_index >= 0 and flver_bone.child_index < len(flver_data.bones):
-            transform_bone(flver_bone.child_index, child_matrix)
-        if flver_bone.next_sibling_index >= 0 and flver_bone.next_sibling_index < len(flver_data.bones):
-            transform_bone(flver_bone.next_sibling_index, parent_matrix)
-
-    if len(flver_data.bones) > 0:
-        transform_bone(0, Matrix())
 
     # Geometric bone orientation (mirrors blender_bone_util auto bone orientation):
     # Step 1: redirect non-leaf bone tails toward average child head
@@ -103,15 +108,60 @@ def create_armature(name, collection, flver_data, z_up, connect_bones=False):
         eb.select = True
     bpy.ops.armature.calculate_roll(type='GLOBAL_POS_Z')
 
-    # Optional: snap single-child bone tails to child head and set use_connect
+    # Optional: snap single-child bone tails to child head and set use_connect.
+    # Not when the child sits on the bone's head: the bone would have no length.
     if connect_bones:
         for edit_bone in armature.data.edit_bones:
             children = edit_bone.children
             if len(children) != 1:
                 continue
             child = children[0]
+            if (child.head - edit_bone.head).length < MIN_LENGTH:
+                continue
             edit_bone.tail = child.head
             child.use_connect = True
 
+    # Blender deletes bones shorter than about a micrometre on leaving Edit Mode
+    for edit_bone in armature.data.edit_bones:
+        if edit_bone.length < MIN_LENGTH:
+            edit_bone.tail = edit_bone.head + Vector((0, 0, PLACEHOLDER_LENGTH))
+
     bpy.ops.object.editmode_toggle()
     return armature
+
+
+def node_world_matrices(nodes):
+    """
+    Each node's world matrix in FLVER space.
+
+    A node's local matrix is ``T @ Ry @ Rz @ Rx @ S`` (SoulsFormats'
+    ``Node.ComputeLocalTransform``, written for column vectors), and its world
+    matrix is its parent's world matrix times that, by ``parent_index``. Every
+    node is reached, whatever its sibling links say.
+
+    Parameters
+    ----------
+    nodes : list of Bone
+        The FLVER's nodes.
+
+    Returns
+    -------
+    list of mathutils.Matrix
+        One 4x4 matrix per node, in node order.
+    """
+    worlds = [None] * len(nodes)
+
+    def world(index, depth=0):
+        if worlds[index] is None:
+            node = nodes[index]
+            local = (Matrix.Translation(Vector(node.translation)) @ get_rotation_matrix(node)
+                     @ Matrix.Diagonal((*node.scale, 1.0)))
+            parent = node.parent_index
+            # A parent outside the list, or a loop of parents, counts as no parent
+            if 0 <= parent < len(nodes) and depth < len(nodes):
+                worlds[index] = world(parent, depth + 1) @ local
+            else:
+                worlds[index] = local
+        return worlds[index]
+
+    return [world(i) for i in range(len(nodes))]

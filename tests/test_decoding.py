@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 import bpy
+from mathutils import Vector
 
 import helpers
 import oracle
@@ -243,6 +244,45 @@ def oracle_uv_in_blender(uv):
     """An oracle UV after Blender's V flip and back (1 - (1 - v)), as float32 arithmetic gives it."""
     u, v = uv
     return [u, 1.0 - oracle.float32(1.0 - v)]
+
+
+def close(a, b, tolerance=1e-5):
+    """Whether two vectors are within ``tolerance`` of each other."""
+    return (Vector(a) - Vector(b)).length <= tolerance
+
+
+class BoneTests(ImportCase):
+    """bones: rootA > dup (on rootA's position), rootB > dup, rootC (scaled) > leafC; no sibling links."""
+
+    def armature(self):
+        return next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+
+    def test_every_node_becomes_a_bone_in_node_order_with_its_parent(self):
+        nodes = oracle.load_fixture('bones')['nodes']
+        self.import_fixtures('bones')
+        self.assertEqual(len(self.armature().data.bones), len(nodes))
+        bones = oracle.bones_by_node(self.armature())
+        for bone, node in zip(bones, nodes):
+            parent = bones[node['parent']].name if node['parent'] >= 0 else None
+            self.assertEqual(bone.parent.name if bone.parent else None, parent, bone.name)
+
+    def test_heads_sit_at_the_nodes_world_positions(self):
+        nodes = oracle.load_fixture('bones')['nodes']
+        self.import_fixtures('bones')
+        for bone, node in zip(oracle.bones_by_node(self.armature()), nodes):
+            expected = oracle.map_point(self.option, oracle.node_world(node).translation)
+            self.assertTrue(close(bone.head_local, expected), f'{bone.name}: {bone.head_local} != {expected}')
+
+    def test_weights_land_on_the_bone_of_their_node_even_with_duplicate_names(self):
+        data = oracle.load_fixture('bones')
+        self.import_fixtures('bones')
+        bone_names = [b.name for b in oracle.bones_by_node(self.armature())]
+        obj = self.meshes()[0]
+        for vertex, indices, weights in zip(obj.data.vertices, data['meshes'][0]['bone_indices'],
+                                            data['meshes'][0]['bone_weights']):
+            owner = indices[weights.index(max(weights))]
+            groups = [obj.vertex_groups[g.group].name for g in vertex.groups if g.weight > 0]
+            self.assertEqual(groups, [bone_names[owner]], f'vertex {vertex.index}')
 
 
 if __name__ == '__main__':
