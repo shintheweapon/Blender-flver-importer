@@ -22,7 +22,8 @@ A Blender addon for importing FLVER model files from FromSoftware games. This is
 
 ## Installation
 
-1. Download the `io_import_flver_vX.X.X.zip` file from Releases
+1. Download the `io_import_flver-<version>.zip` file from Releases (releases up to 0.2.0 are named
+   `io_import_flver_vX.X.X.zip`), or build it (see [Build](#build))
 2. In Blender, go to **Edit > Preferences > Add-ons**
 3. Click the **drop-down arrow** (top-right) and select **"Install from Disk..."**
 4. Select the downloaded zip
@@ -36,7 +37,7 @@ A Blender addon for importing FLVER model files from FromSoftware games. This is
 2. Select the coordinate system:
    - **Z-up (Blender)** - Converts to Blender's coordinate system
    - **Y-up (Native)** - Keeps FromSoftware's original coordinate system
-3. Optionally toggle **Connect Child Bones** — connects single-child bones to their parent for a cleaner rig display (enabled by default; branching bones are unaffected)
+3. Optionally toggle **Connect Child Bones**: connects single-child bones to their parent for a cleaner rig display (enabled by default; branching bones are unaffected)
 4. Select one or multiple `.flver` files to import
 
 ## Removed Features
@@ -48,6 +49,35 @@ This addon has been streamlined from the original. The following features have b
 - **Texture import** - Textures are not imported; this addon focuses on mesh and rig only
 - **Yabber dependency** - No longer required
 - **texconv.exe dependency** - No longer required
+
+## Develop
+
+The add-on's files are in `src/`:
+- `importer.py`: builds the Blender objects (collection, armature, meshes);
+- `flver.py` and `flver_utils.py`: read the FLVER file;
+- `operator.py`: the import command and its File > Import entry;
+- `i18n_zh_hans.py`: the Simplified Chinese table;
+- `__init__.py`: registration.
+
+### Test
+
+```
+blender.exe -b --factory-startup -P tests\run_tests.py
+```
+
+The tests run inside Blender. Tests that import real game files read their paths from `tests/local_paths.json`,
+which git ignores, and are skipped without it. It holds one JSON object of role to path, for example
+`{"weapon": "<path to WP_A_7050.flver>"}`.
+
+### Build
+
+```
+.\build.ps1
+```
+
+`build.ps1` builds `dist\io_import_flver-<version>.zip` with Blender's extension build and checks the zip layout.
+Pass the Blender path with `-Blender "<path to blender.exe>"`, or put it on the first line of `build.local.txt`
+(git-ignored).
 
 ## References
 
