@@ -1,1 +1,12 @@
 .claude/
+
+# Build output, and this machine's Blender path for build.ps1
+dist/
+build.local.txt
+
+# Python
+__pycache__/
+*.pyc
+
+# This machine's paths to local test files (see tests/helpers.py)
+tests/local_paths.json
