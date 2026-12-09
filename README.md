@@ -7,6 +7,11 @@ A Blender addon for importing FLVER model files from FromSoftware games. This is
 - Direct `.flver` file import
 - Blender 4.2+ extension (uses `blender_manifest.toml`, no legacy `bl_info`)
 - Armature/rig import with bone weights
+- The file's vertex normals as custom normals
+- Every UV set (UV maps `UVMap`, `UVMap.001` ...; sets past Blender's 8 UV maps as `flver_uv_8` and up)
+- Vertex colours as colour attributes (`Color`, `Color.001` ...)
+- The file's tangents and normal W kept as point attributes: `flver_tangent` (direction) and `flver_tangent_w` per
+  tangent set (`flver_tangent_1`, `flver_tangent_1_w` and so on for further sets), and `flver_normal_w`
 - Coordinate system selection (Z-up Blender / Y-up with Z mirrored)
 - Connect Child Bones option for cleaner armature display
 - Simplified Chinese (简体中文) UI translation
@@ -38,7 +43,9 @@ A Blender addon for importing FLVER model files from FromSoftware games. This is
    - **Z-up (Blender)** - Converts to Blender's coordinate system
    - **Y-up (Z mirrored)** - Keeps Y up and negates Z, so the model is the right way round (as in glTF, facing +Z)
 3. Optionally toggle **Connect Child Bones**: connects single-child bones to their parent for a cleaner rig display (enabled by default; branching bones are unaffected)
-4. Select one or multiple `.flver` files to import
+4. Optionally toggle **Custom Normals**: uses the file's vertex normals (enabled by default); off, Blender computes
+   smooth normals from the faces
+5. Select one or multiple `.flver` files to import
 
 ## Removed Features
 
@@ -55,6 +62,11 @@ This addon has been streamlined from the original. The following features have b
 - **FLVER version 0x20010 and older (Dark Souls 2 and earlier):** a mesh's vertex bone indices are read as pointing
   into the mesh's own bone list, as other FromSoftware tools read them. This has been tested on made-up files only.
 - **SpeedTree models** and **edge-compressed vertex data** (PlayStation 3 files) are not read.
+- **UV sets past 8:** Blender keeps at most 8 UV maps on a mesh, so UV sets 8 and up (counted from 0) become point
+  attributes `flver_uv_8`, `flver_uv_9` and so on, holding the same (u, 1 - v) as the UV maps.
+- **Custom normals** are stored by Blender in a packed form: most come back within 0.014 of the file's normals, but
+  about 1 corner in 10,000 comes back further off (measured on Elden Ring, Bloodborne and mod files).
+- **The Bitangent field** of the vertex data is not imported yet.
 
 ## Develop
 
