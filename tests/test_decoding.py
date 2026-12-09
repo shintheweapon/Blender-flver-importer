@@ -28,7 +28,7 @@ class ImportCase(unittest.TestCase):
     def tearDown(self):
         src.unregister()
 
-    def import_fixtures(self, *names):
+    def import_fixtures(self, *names, **options):
         """
         Import fixtures in one operator call.
 
@@ -38,7 +38,7 @@ class ImportCase(unittest.TestCase):
         try:
             bpy.ops.import_scene.flver(directory=oracle.FIXTURES_DIR,
                                        files=[{'name': n + '.flver'} for n in names],
-                                       coordinate_system=self.option)
+                                       coordinate_system=self.option, **options)
         except RuntimeError as error:
             self.error = str(error)
 

@@ -7,7 +7,7 @@ from bpy.app.translations import pgettext
 
 from .armature import bone_names_by_node
 from .axes import convert_coordinates
-from .vertex_data import add_colours, add_normal_w, add_tangents, add_uv_sets
+from .vertex_data import add_colours, add_normal_w, add_tangents, add_uv_sets, set_custom_normals
 from ..flver.model import Mesh
 
 # The last FLVER version whose vertex bone indices point into a mesh palette
@@ -89,7 +89,8 @@ def node_matrices(flver_mesh, bindings, node_worlds):
     return [node_worlds[binding[0][0]] if binding else None for binding in bindings]
 
 
-def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, armature, z_up, node_worlds):
+def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, armature, z_up, node_worlds,
+                custom_normals=True):
     """
     Create a Blender mesh from inflated FLVER mesh data.
 
@@ -98,6 +99,8 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
     node_worlds : list of mathutils.Matrix
         Each node's world matrix in FLVER space; a static mesh's vertices are
         stored in their node's space and are moved by it.
+    custom_normals : bool
+        If True, the file's normals become the mesh's custom normals.
 
     Returns
     -------
@@ -155,5 +158,7 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
     add_colours(mesh, vertices.colors)
     add_tangents(mesh, vertices.tangents, matrices, z_up)
     add_normal_w(mesh, vertices.normal_w)
+    if custom_normals:
+        set_custom_normals(mesh, vertices.normals, matrices, z_up)
     mesh.update()
     return obj

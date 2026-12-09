@@ -156,5 +156,40 @@ class TangentYUpTests(TangentTests):
     option = 'Y_UP'
 
 
+# How far a corner normal may be from the file's: Blender stores custom normals packed. Measured on a
+# vanilla ER body part (35,613 corners): up to 0.0027, on Blender 4.2.1 and 4.5.0.
+NORMAL_TOLERANCE = 5e-3
+
+
+def expected_normal(data, mesh, vertex, option):
+    """A vertex's normal as Blender should show it: mapped, unit length (unless zero)."""
+    n = oracle.direction_in_blender(data, mesh, vertex, mesh['normal'][vertex], option, normal=True)
+    return n.normalized() if n.length > 0 else n
+
+
+class CustomNormalTests(ImportCase):
+    """vertex_data: the file's normals become custom normals, a static mesh's through its node."""
+
+    def test_corner_normals_are_the_files_normals(self):
+        data = oracle.load_fixture('vertex_data')
+        self.import_fixtures('vertex_data')
+        for index, obj in self.meshes().items():
+            mesh = data['meshes'][index]
+            self.assertTrue(obj.data.has_custom_normals, f'mesh {index}')
+            far = [loop.vertex_index for loop, corner in zip(obj.data.loops, obj.data.corner_normals)
+                   if (corner.vector - expected_normal(data, mesh, loop.vertex_index, self.option)).length
+                   > NORMAL_TOLERANCE]
+            self.assertEqual(far, [], f'mesh {index}: vertices whose corner normal is off')
+
+    def test_with_the_option_off_blender_computes_the_normals(self):
+        self.import_fixtures('vertex_data', custom_normals=False)
+        for index, obj in self.meshes().items():
+            self.assertFalse(obj.data.has_custom_normals, f'mesh {index}')
+
+
+class CustomNormalYUpTests(CustomNormalTests):
+    option = 'Y_UP'
+
+
 if __name__ == '__main__':
     unittest.main()

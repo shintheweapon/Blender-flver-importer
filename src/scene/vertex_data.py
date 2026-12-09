@@ -158,3 +158,39 @@ def add_normal_w(mesh, normal_w):
         return
     attribute = mesh.attributes.new('flver_normal_w', 'INT', 'POINT')
     attribute.data.foreach_set('value', normal_w)
+
+
+def set_custom_normals(mesh, normals, matrices, z_up):
+    """
+    Make the file's vertex normals the mesh's custom normals.
+
+    A static mesh's normal goes through the inverse transpose of its node's
+    3x3 world matrix. Each normal is made unit length: the file's are about
+    1% off, and Blender 4.2.1 stores a normal that isn't unit length up to
+    0.15 off (4.5.0 makes it unit itself). A zero normal keeps Blender's own
+    (Blender's rule for a zero custom normal).
+
+    Blender stores custom normals packed, relative to the faces around each
+    vertex: most come back within 0.014 of the file's, a few hundred corners
+    in about 1.8 million of the test files much further (the same on 4.2.1
+    and 4.5.0; cause not known). Packed normals follow an armature's pose;
+    Blender 4.5's float ``custom_normal`` attribute is exact but doesn't, and
+    Blender 4.2 ignores it.
+
+    Parameters
+    ----------
+    mesh : bpy.types.Mesh
+        The mesh, with its vertices and faces.
+    normals : list
+        Per vertex, ``(x, y, z)`` as decoded, or None where the layout has no
+        normal; then nothing is set.
+    matrices : list
+        Per vertex, the node matrix of a static mesh's vertex, or None.
+    z_up : bool
+        The Coordinate System option.
+    """
+    if any(n is None for n in normals):
+        return
+    mesh.normals_split_custom_set_from_vertices(
+        [Vector(blender_direction(n, matrix, z_up, normal=True)).normalized()
+         for n, matrix in zip(normals, matrices)])

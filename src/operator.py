@@ -50,6 +50,13 @@ class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
         default=True,
     )
 
+    custom_normals: BoolProperty(
+        name="Custom Normals",
+        translation_context=CONTEXT,
+        description="Use the file's vertex normals. Off: Blender computes smooth normals from the faces",
+        default=True,
+    )
+
     def execute(self, context):
         from .importer import import_flver
 
@@ -58,7 +65,8 @@ class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
 
         for file_path in self.file_paths():
             try:
-                import_flver(file_path, z_up=z_up, connect_bones=connect_bones)
+                import_flver(file_path, z_up=z_up, connect_bones=connect_bones,
+                             custom_normals=self.custom_normals)
             except FlverError as error:
                 self.report_failure(file_path, pgettext_rpt(error.template).format(**error.fields))
             except Exception as error:

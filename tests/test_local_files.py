@@ -9,6 +9,11 @@ from mathutils import Vector
 
 import helpers
 import oracle
+from test_vertex_data import expected_normal
+
+# How far a corner normal may be from the reference Blender makes of the oracle's normals; measured:
+# none, on Blender 4.2.1 and 4.5.0 and every local role
+REFERENCE_TOLERANCE = 0.0
 import src
 from src.flver.decode import inflate
 from src.flver.reader import read_flver
@@ -230,6 +235,37 @@ class VertexDataLocalTests(unittest.TestCase):
         if normal_w is None or [int(v[0]) for v in self.point_values(normal_w, 'value', 1)] != mesh['normal_w']:
             wrong.append(f'mesh {index}: flver_normal_w')
 
+    @staticmethod
+    def corner_normals(mesh_data):
+        """A mesh's corner normals as one flat list."""
+        corners = [0.0] * (3 * len(mesh_data.loops))
+        mesh_data.corner_normals.foreach_get('vector', corners)
+        return corners
+
+    def check_normals(self, data, obj, mesh, wrong):
+        """
+        The corner normals are what Blender makes of the file's normals.
+
+        Blender stores custom normals packed; on real files a few hundred of about 1.8 million
+        corners come back far from the normal given (cause not known; the same on 4.2.1 and
+        4.5.0). So the reference is a copy of the mesh given the oracle's normals through the
+        same Blender call: the import must give Blender the same normals.
+        """
+        index = obj['flver_mesh_index']
+        if not obj.data.has_custom_normals:
+            wrong.append(f'mesh {index}: no custom normals')
+            return
+        reference = obj.data.copy()
+        try:
+            reference.normals_split_custom_set_from_vertices(
+                [expected_normal(data, mesh, j, 'Z_UP') for j in range(len(mesh['normal']))])
+            got, want = self.corner_normals(obj.data), self.corner_normals(reference)
+        finally:
+            bpy.data.meshes.remove(reference)
+        worst = max(abs(g - w) for g, w in zip(got, want))
+        if worst > REFERENCE_TOLERANCE:
+            wrong.append(f'mesh {index}: a corner normal {worst:.6f} from the reference')
+
     def check_role(self, role):
         path = helpers.local_path(role)
         data = oracle.load_local(role)
@@ -244,6 +280,7 @@ class VertexDataLocalTests(unittest.TestCase):
             self.check_uv_sets(objects[index], mesh, wrong)
             self.check_colours(objects[index], mesh, wrong)
             self.check_tangents(data, objects[index], mesh, wrong)
+            self.check_normals(data, objects[index], mesh, wrong)
         self.assertEqual(wrong, [])
 
     def test_every_role(self):

@@ -24,6 +24,9 @@ _TEXTS = {
     ("Connect single-child bones to their parent (sets use_connect). "
      "Branching bones are unaffected."):
         "将单子骨骼连接到父骨骼（设置 use_connect）。分支骨骼不受影响。",
+    "Custom Normals": "自定义法向",
+    "Use the file's vertex normals. Off: Blender computes smooth normals from the faces":
+        "使用文件中的顶点法向。关闭时由 Blender 根据面计算平滑法向",
 }
 
 # Report texts (messages.py); reports are looked up under the default context
