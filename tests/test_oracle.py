@@ -11,7 +11,7 @@ from src.flver.decode import inflate
 from src.flver.reader import read_flver
 
 FIXTURES = ['bones', 'degenerate', 'doubled', 'facesets', 'layouts', 'nofaces', 'palette', 'palette_new', 'precision',
-            'skinned_zero', 'speedtree', 'static']
+            'skinned_zero', 'speedtree', 'static', 'vertex_data']
 
 
 class FixtureTests(unittest.TestCase):
@@ -31,6 +31,17 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(expected[0], oracle.float32(0.1))
         decoded = inflate(read_flver(oracle.fixture_path('precision')))[0].vertices.positions[0]
         self.assertEqual(list(decoded), expected)
+
+    def test_vertex_values_differ_between_vertices(self):
+        # A set whose value is the same for every vertex can't show a vertex read in another's place
+        same = []
+        for name in ('layouts', 'vertex_data'):
+            for index, mesh in enumerate(oracle.load_fixture(name)['meshes']):
+                for key in ('uvs', 'tangents', 'colors'):
+                    for number, values in enumerate(mesh[key]):
+                        if len({tuple(v) for v in values}) < 2:
+                            same.append(f'{name} mesh {index} {key} set {number}')
+        self.assertEqual(same, [])
 
 
 class MeshIndexTests(unittest.TestCase):
