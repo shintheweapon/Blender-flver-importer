@@ -241,15 +241,18 @@ class Texture:
 
 class InflatedMesh:
     class Vertices:
-        def __init__(self):
-            self.positions = []
-            self.bone_weights = []
-            self.bone_indices = []
-            self.uv = []
+        """One mesh's vertex data: one entry per vertex (None where the
+        layout has no such member), and a list per UV set."""
 
-    def __init__(self):
+        def __init__(self, count=0):
+            self.positions = [None] * count
+            self.bone_weights = [None] * count
+            self.bone_indices = [None] * count
+            self.uv_sets = []
+
+    def __init__(self, vertex_count=0):
         self.faces = []
-        self.vertices = self.Vertices()
+        self.vertices = self.Vertices(vertex_count)
 
 
 class Flver:

@@ -10,6 +10,8 @@ import bpy
 import helpers
 import oracle
 import src
+from src.flver.decode import inflate
+from src.flver.reader import read_flver
 
 
 class ImportCase(unittest.TestCase):
@@ -136,6 +138,62 @@ class FaceSetTests(ImportCase):
         result = helpers.import_in_child_blender(oracle.fixture_path('degenerate'))
         self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-2000:])
         self.assertIn('MESHES 1', result.stdout)
+
+
+def as_float32(values):
+    """Round each value to float32, so Blender's float32 storage and the JSON compare exactly."""
+    return [oracle.float32(v) for v in values]
+
+
+def uv_layer_values(obj, layer_index=0):
+    """Per vertex, the (u, v) a mesh's UV layer gives it, in the file's convention (v counted down)."""
+    layer = obj.data.uv_layers[layer_index]
+    per_vertex = {}
+    for loop in obj.data.loops:
+        u, v = layer.data[loop.index].uv
+        per_vertex[loop.vertex_index] = as_float32([u, 1.0 - v])
+    return per_vertex
+
+
+class VertexAssemblyTests(ImportCase):
+
+    def test_a_position_in_two_buffers_gives_one_vertex(self):
+        # doubled: the position is in both of the mesh's vertex buffers
+        data = oracle.load_fixture('doubled')['meshes'][0]
+        self.import_fixtures('doubled')
+        obj = self.meshes()[0]
+        self.assertEqual(len(obj.data.vertices), len(data['position']))
+        for vertex, p in zip(obj.data.vertices, data['position']):
+            self.assertEqual(as_float32(vertex.co), as_float32(oracle.map_point(self.option, p)))
+
+    def test_the_uv_layer_holds_the_first_uv_set_only(self):
+        # doubled: UV set 0 is in the first buffer, UV set 1 in the second
+        data = oracle.load_fixture('doubled')['meshes'][0]
+        self.import_fixtures('doubled')
+        obj = self.meshes()[0]
+        got = uv_layer_values(obj)
+        expected = {i: as_float32(oracle_uv_in_blender(uv)) for i, uv in enumerate(data['uvs'][0])}
+        self.assertEqual(got, expected)
+
+
+class DecodeTests(unittest.TestCase):
+    """The decoder's output against the oracle, without Blender objects."""
+
+    def inflate(self, name):
+        return inflate(read_flver(oracle.fixture_path(name)))
+
+    def test_each_uv_member_is_its_own_set(self):
+        data = oracle.load_fixture('doubled')['meshes'][0]
+        vertices = self.inflate('doubled')[0].vertices
+        self.assertEqual(len(vertices.uv_sets), len(data['uvs']))
+        for got, expected in zip(vertices.uv_sets, data['uvs']):
+            self.assertEqual([as_float32(uv) for uv in got], [as_float32(uv) for uv in expected])
+
+
+def oracle_uv_in_blender(uv):
+    """An oracle UV after Blender's V flip and back (1 - (1 - v)), as float32 arithmetic gives it."""
+    u, v = uv
+    return [u, 1.0 - oracle.float32(1.0 - v)]
 
 
 if __name__ == '__main__':

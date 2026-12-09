@@ -50,10 +50,12 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
     bm.from_mesh(mesh)
 
     # Create UV layer
+    # UV set 0 only, for now
     uv_layer = bm.loops.layers.uv.new()
+    uv_set = inflated_mesh.vertices.uv_sets[0] if inflated_mesh.vertices.uv_sets else None
     for face in bm.faces:
         for loop in face.loops:
-            u, v = inflated_mesh.vertices.uv[loop.vert.index][:2]
+            u, v = uv_set[loop.vert.index] if uv_set else (0.0, 0.0)
             loop[uv_layer].uv = (u, 1.0 - v)
         face.smooth = True
 
@@ -66,6 +68,8 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
             try:
                 weights = inflated_mesh.vertices.bone_weights[vert.index]
                 indices = inflated_mesh.vertices.bone_indices[vert.index]
+                if weights is None or indices is None:
+                    continue
 
                 for index, weight in zip(indices, weights):
                     if weight != 0.0:

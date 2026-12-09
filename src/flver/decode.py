@@ -47,37 +47,55 @@ def triangulate(index_buffer, vertex_count):
     return [t for t in triangles if t[0] != t[1] and t[1] != t[2] and t[2] != t[0]]
 
 
+_AT = VertexBufferStructMember.AttributeType
+_DT = VertexBufferStructMember.DataType
+
+# Members that hold one value per vertex. When a mesh's vertex buffers hold the
+# same one twice, the later buffer's value stands, as in SoulsFormats' Vertex.Read.
+PER_VERTEX = {
+    _AT.POSITION: 'positions',
+    _AT.BONE_WEIGHTS: 'bone_weights',
+    _AT.BONE_INDICES: 'bone_indices',
+}
+
+# UV member types that hold two UV sets (SoulsFormats adds two UVs for each)
+TWO_UV_SETS = {_DT.FLOAT4, _DT.UBYTE4_NORM, _DT.SHORT4, _DT.HALF4}
+
+
 def inflate_vertex_buffer(vertex_buffer, vertices, layout, version):
+    """
+    Decode one vertex buffer into a mesh's vertex lists.
+
+    Parameters
+    ----------
+    vertex_buffer : VertexBuffer
+        The buffer, with ``vertex_count`` vertices.
+    vertices : InflatedMesh.Vertices
+        The mesh's lists, made for ``vertex_count`` vertices. Position, bone
+        weights and bone indices are set per vertex; each UV member adds one
+        or two UV sets to ``uv_sets``.
+    layout : list of VertexBufferStructMember
+        The buffer's member layout.
+    version : int
+        The FLVER version.
+    """
     struct_size = sum(member.size() for member in layout)
     if vertex_buffer.struct_size != struct_size:
         print(f"Warning: struct size mismatch (expected {vertex_buffer.struct_size}, calculated {struct_size})")
     assert len(vertex_buffer.buffer_data) % vertex_buffer.struct_size == 0
 
-    # For now, only select from a limited set of attributes: POSITION,
-    # BONE_WEIGHTS, BONE_INDICES, and UV.
-    struct_members = [
-        member for member in layout if member.attribute_type in {
-            VertexBufferStructMember.AttributeType.POSITION,
-            VertexBufferStructMember.AttributeType.BONE_WEIGHTS,
-            VertexBufferStructMember.AttributeType.BONE_INDICES,
-            VertexBufferStructMember.AttributeType.UV,
-        }
-    ]
-
-    attribute_map = {
-        VertexBufferStructMember.AttributeType.POSITION:
-        vertices.positions,
-        VertexBufferStructMember.AttributeType.BONE_WEIGHTS:
-        vertices.bone_weights,
-        VertexBufferStructMember.AttributeType.BONE_INDICES:
-        vertices.bone_indices,
-        VertexBufferStructMember.AttributeType.UV: 
-        vertices.uv,
-    }
-    for member in struct_members:
-        for i in range(vertex_buffer.vertex_count):
-            data = unpack(member, vertex_buffer.buffer_data, i * vertex_buffer.struct_size, version)
-            attribute_map[member.attribute_type].append(data)
+    count = vertex_buffer.vertex_count
+    for member in layout:
+        if member.attribute_type in PER_VERTEX:
+            target = getattr(vertices, PER_VERTEX[member.attribute_type])
+            for i in range(count):
+                target[i] = unpack(member, vertex_buffer.buffer_data, i * vertex_buffer.struct_size, version)
+        elif member.attribute_type == _AT.UV:
+            values = [unpack(member, vertex_buffer.buffer_data, i * vertex_buffer.struct_size, version)
+                      for i in range(count)]
+            vertices.uv_sets.append([tuple(v[0:2]) for v in values])
+            if member.data_type in TWO_UV_SETS:
+                vertices.uv_sets.append([tuple(v[2:4]) for v in values])
 
 
 def unpack(member, buf, offset, version):
@@ -154,13 +172,13 @@ def inflate_mesh(flver, mesh):
         the others are LOD and motion-blur copies), or only degenerate
         triangles, as mods use to hide a mesh. A line says so in the console.
     """
-    result = InflatedMesh()
     mesh_index = flver.meshes.index(mesh)
 
     vertex_buffers = [
         flver.vertex_buffers[index] for index in mesh.vertex_buffer_indices
     ]
     assert len(vertex_buffers) > 0
+    result = InflatedMesh(vertex_buffers[0].vertex_count)
 
     # The main face set: the first with no flags at all
     main = [flver.index_buffers[index] for index in mesh.index_buffer_indices
