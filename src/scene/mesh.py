@@ -7,6 +7,7 @@ from bpy.app.translations import pgettext
 
 from .armature import bone_names_by_node
 from .axes import convert_coordinates
+from .vertex_data import add_uv_sets
 from ..flver.model import Mesh
 
 # The last FLVER version whose vertex bone indices point into a mesh palette
@@ -109,28 +110,18 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
         for name in bone_names_by_node(armature):
             obj.vertex_groups.new(name=name)
 
-    # Use bmesh for UVs and bone weights
-    bm = bmesh.new()
-    bm.from_mesh(mesh)
-
-    # Create UV layer
-    # UV set 0 only, for now
-    uv_layer = bm.loops.layers.uv.new()
-    uv_set = inflated_mesh.vertices.uv_sets[0] if inflated_mesh.vertices.uv_sets else None
-    for face in bm.faces:
-        for loop in face.loops:
-            u, v = uv_set[loop.vert.index] if uv_set else (0.0, 0.0)
-            loop[uv_layer].uv = (u, 1.0 - v)
-        face.smooth = True
-
     # Apply bone weights (only if armature exists); group index = node index
     if armature is not None:
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
         weight_layer = bm.verts.layers.deform.new()
         for vert, binding in zip(bm.verts, bindings):
             for node, weight in binding:
                 vert[weight_layer][node] = weight
+        bm.to_mesh(mesh)
+        bm.free()
 
-    bm.to_mesh(mesh)
-    bm.free()
+    mesh.polygons.foreach_set('use_smooth', [True] * len(mesh.polygons))
+    add_uv_sets(mesh, inflated_mesh.vertices.uv_sets)
     mesh.update()
     return obj

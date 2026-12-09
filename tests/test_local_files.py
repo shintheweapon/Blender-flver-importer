@@ -144,6 +144,66 @@ class BoneLocalTests(unittest.TestCase):
                 self.check_role(role)
 
 
+def flat_f32(values):
+    """A list of number sequences as one flat list of float32 values."""
+    return [oracle.float32(c) for v in values for c in v]
+
+
+class VertexDataLocalTests(unittest.TestCase):
+    """Each role imported once (Z-up): every drawn mesh's vertex data against the oracle."""
+
+    def setUp(self):
+        src.register()
+
+    def tearDown(self):
+        src.unregister()
+
+    def check_uv_sets(self, obj, mesh, wrong):
+        """Sets 0 to 7 as UV maps in set order, later sets as flver_uv_<n> attributes, all as (u, 1 - v)."""
+        index = obj['flver_mesh_index']
+        data = obj.data
+        loop_vertices = [0] * len(data.loops)
+        data.loops.foreach_get('vertex_index', loop_vertices)
+        if len(data.uv_layers) != min(len(mesh['uvs']), 8):
+            wrong.append(f'mesh {index}: {len(data.uv_layers)} UV maps for {len(mesh["uvs"])} sets')
+            return
+        for number, uv_set in enumerate(mesh['uvs']):
+            expected = [oracle.uv_in_blender(uv) for uv in uv_set]
+            if number < 8:
+                stored = [0.0] * (2 * len(data.loops))
+                data.uv_layers[number].data.foreach_get('uv', stored)
+                expected = [expected[i] for i in loop_vertices]
+            else:
+                attribute = data.attributes.get(f'flver_uv_{number}')
+                if attribute is None or attribute.domain != 'POINT':
+                    wrong.append(f'mesh {index}: no point attribute flver_uv_{number}')
+                    continue
+                stored = [0.0] * (2 * len(data.vertices))
+                attribute.data.foreach_get('vector', stored)
+            got = [(stored[k], 1.0 - stored[k + 1]) for k in range(0, len(stored), 2)]
+            if flat_f32(got) != flat_f32(expected):
+                wrong.append(f'mesh {index}: UV set {number}')
+
+    def check_role(self, role):
+        path = helpers.local_path(role)
+        data = oracle.load_local(role)
+        if path is None or data is None:
+            self.skipTest(f'no "{role}" file or oracle reading on this machine')
+        helpers.new_scene()
+        folder, name = os.path.split(path)
+        bpy.ops.import_scene.flver(directory=folder, files=[{'name': name}], coordinate_system='Z_UP')
+        objects = oracle.by_index(o for o in bpy.data.objects if o.type == 'MESH')
+        wrong = []
+        for index, mesh in oracle.drawable_meshes(data):
+            self.check_uv_sets(objects[index], mesh, wrong)
+        self.assertEqual(wrong, [])
+
+    def test_every_role(self):
+        for role in ROLES:
+            with self.subTest(role=role):
+                self.check_role(role)
+
+
 class WindingLocalTests(unittest.TestCase):
     """Faces point the way the file's normals do, in both options (see oracle.winding_mismatches)."""
 

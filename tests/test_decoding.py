@@ -167,14 +167,15 @@ class VertexAssemblyTests(ImportCase):
         for vertex, p in zip(obj.data.vertices, data['position']):
             self.assertEqual(as_float32(vertex.co), as_float32(oracle.map_point(self.option, p)))
 
-    def test_the_uv_layer_holds_the_first_uv_set_only(self):
+    def test_each_uv_set_is_its_own_uv_map(self):
         # doubled: UV set 0 is in the first buffer, UV set 1 in the second
         data = oracle.load_fixture('doubled')['meshes'][0]
         self.import_fixtures('doubled')
         obj = self.meshes()[0]
-        got = uv_layer_values(obj)
-        expected = {i: as_float32(oracle_uv_in_blender(uv)) for i, uv in enumerate(data['uvs'][0])}
-        self.assertEqual(got, expected)
+        self.assertEqual([layer.name for layer in obj.data.uv_layers], ['UVMap', 'UVMap.001'])
+        for number, uv_set in enumerate(data['uvs']):
+            expected = {i: as_float32(oracle.uv_in_blender(uv)) for i, uv in enumerate(uv_set)}
+            self.assertEqual(uv_layer_values(obj, number), expected, f'set {number}')
 
 
 class DecodeTests(unittest.TestCase):
@@ -244,12 +245,6 @@ LAYOUT_PAIRS = (
     + [('Bitangent', t) for t in ('Color', 'UByte4', 'UByte4Norm', 'Byte4E')]
     + [('VertexColor', t) for t in ('Float4', 'Color', 'UByte4Norm')]
 )
-
-
-def oracle_uv_in_blender(uv):
-    """An oracle UV after Blender's V flip and back (1 - (1 - v)), as float32 arithmetic gives it."""
-    u, v = uv
-    return [u, 1.0 - oracle.float32(1.0 - v)]
 
 
 def close(a, b, tolerance=1e-5):

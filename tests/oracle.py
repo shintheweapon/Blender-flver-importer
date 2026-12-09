@@ -216,6 +216,25 @@ def winding_mismatches(data: dict, objects: Dict[int, object], option: str) -> T
     return mismatches, checked
 
 
+def uv_in_blender(uv) -> list:
+    """
+    An oracle UV as a test reads it back from Blender: Blender holds ``1 - v`` in float32, and the
+    test turns it back with ``1 - stored``.
+
+    Parameters
+    ----------
+    uv : sequence of float
+        ``(u, v)`` from the JSON.
+
+    Returns
+    -------
+    list of float
+        ``[u, 1 - float32(1 - v)]``.
+    """
+    u, v = uv
+    return [u, 1.0 - float32(1.0 - v)]
+
+
 def bones_by_node(armature) -> list:
     """
     An armature's bones in FLVER node order, by their ``flver_node_index`` custom property.
