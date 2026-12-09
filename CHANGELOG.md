@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Each imported mesh object has a `flver_mesh_index` custom property: the index of its mesh in the FLVER file
+
 ### Fixed
 - Simplified Chinese UI: the Coordinate System option shows the add-on's 坐标系 instead of Blender's own 坐标系统
 

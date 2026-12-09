@@ -11,6 +11,11 @@ from .axes import convert_coordinates
 def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, armature, z_up):
     """
     Create a Blender mesh from inflated FLVER mesh data.
+
+    Returns
+    -------
+    bpy.types.Object
+        The new mesh object.
     """
     material_name = flver_data.materials[flver_mesh.material_index].name
     mesh_name = f"{base_name}_{material_name}"
@@ -73,3 +78,4 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
+    return obj

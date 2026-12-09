@@ -72,9 +72,18 @@ The add-on's files are in `src/`:
 blender.exe -b --factory-startup -P tests\run_tests.py
 ```
 
-The tests run inside Blender. Tests that import real game files read their paths from `tests/local_paths.json`,
-which git ignores, and are skipped without it. It holds one JSON object of role to path, for example
-`{"weapon": "<path to WP_A_7050.flver>"}`.
+The tests run inside Blender. They compare the add-on's import with the reading of the same file by
+[SoulsFormatsNEXT](https://github.com/soulsmods/SoulsFormatsNEXT), the reference reader:
+- `tests/fixtures/` holds small made-up FLVER files and that reading of each as JSON. Both are committed, so these tests
+  need nothing else.
+- Tests that import real game files read their paths from `tests/local_paths.json`, which git ignores, and are skipped
+  without it. It holds one JSON object of role to path, for example `{"weapon": "<path to WP_A_7050.flver>"}`.
+  Their readings come from `python tests/make_oracle.py local`, which writes `tests/local_oracle/` (git-ignored).
+
+`tests/oracle/` is the reference reader's program (C#, .NET 9). `tests/make_oracle.py` builds it against a
+SoulsFormatsNEXT checkout named by the `souls_formats_project` key of `tests/local_paths.json`
+(`"<path to SoulsFormatsNEXT>/SoulsFormats/SoulsFormats.csproj"`). `python tests/make_oracle.py fixtures` rewrites
+the fixtures.
 
 ### Build
 

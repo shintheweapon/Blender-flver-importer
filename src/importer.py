@@ -40,11 +40,11 @@ def import_flver(file_path, z_up=True, connect_bones=False):
         armature = create_armature(base_name, collection, flver_data, z_up, connect_bones)
 
     # Create meshes
-    for flver_mesh, inflated_mesh in zip(flver_data.meshes, inflated_meshes):
+    for mesh_index, (flver_mesh, inflated_mesh) in enumerate(zip(flver_data.meshes, inflated_meshes)):
         if inflated_mesh is None:
             continue
 
-        create_mesh(
+        obj = create_mesh(
             base_name,
             collection,
             flver_data,
@@ -53,6 +53,8 @@ def import_flver(file_path, z_up=True, connect_bones=False):
             armature,
             z_up
         )
+        # Ties the object to its FLVER mesh; names repeat when meshes share a material
+        obj['flver_mesh_index'] = mesh_index
 
     time_end = time.perf_counter()
     print(f"FLVER import completed in {time_end - time_start:.2f}s")
