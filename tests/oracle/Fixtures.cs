@@ -19,6 +19,7 @@ static class Fixtures
         yield return ("doubled", Doubled());
         yield return ("bones", Bones());
         yield return ("palette", Palette());
+        yield return ("palette_new", PaletteNew());
         yield return ("speedtree", SpeedTree());
         yield return ("precision", Precision());
     }
@@ -216,6 +217,14 @@ static class Fixtures
             m.Vertices[i].BoneIndices[0] = i % 2; m.Vertices[i].BoneIndices[1] = 0;
             m.Vertices[i].BoneWeights[0] = 1; m.Vertices[i].BoneWeights[1] = 0;
         }
+        return f;
+    }
+
+    // Version 0x2001A with the same palette: vertex bone indices are node indices; the palette is not used
+    static FLVER2 PaletteNew()
+    {
+        var f = Palette();
+        f.Header.Version = 0x2001A;
         return f;
     }
 

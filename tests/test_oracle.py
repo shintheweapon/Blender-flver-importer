@@ -10,7 +10,7 @@ import src
 from src.flver.decode import inflate
 from src.flver.reader import read_flver
 
-FIXTURES = ['bones', 'degenerate', 'doubled', 'facesets', 'layouts', 'nofaces', 'palette', 'precision',
+FIXTURES = ['bones', 'degenerate', 'doubled', 'facesets', 'layouts', 'nofaces', 'palette', 'palette_new', 'precision',
             'skinned_zero', 'speedtree', 'static']
 
 

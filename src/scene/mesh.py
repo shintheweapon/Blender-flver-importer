@@ -9,19 +9,24 @@ from .armature import bone_names_by_node
 from .axes import convert_coordinates
 from ..flver.model import Mesh
 
+# The last FLVER version whose vertex bone indices point into a mesh palette
+PALETTE_LAST_VERSION = 0x20010
 
-def vertex_bindings(flver_mesh, vertices, node_count):
+
+def vertex_bindings(flver_mesh, vertices, node_count, version):
     """
     The nodes each vertex follows, with their weights.
 
     Parameters
     ----------
     flver_mesh : Mesh
-        The FLVER mesh, for its Dynamic flag.
+        The FLVER mesh, for its Dynamic flag and its bone palette.
     vertices : InflatedMesh.Vertices
         The mesh's decoded vertices.
     node_count : int
         The number of nodes in the file.
+    version : int
+        The FLVER version: up to 0x20010, bone indices go through the palette.
 
     Returns
     -------
@@ -34,8 +39,14 @@ def vertex_bindings(flver_mesh, vertices, node_count):
     """
     bindings = []
     static = flver_mesh.dynamic_mode == Mesh.DynamicMode.NON_DYNAMIC
+    # Up to version 0x20010 (DS2 and older) a vertex's bone indices point into the mesh's own
+    # palette; later versions index the node list directly (Aqua's converter, SoulsConvert.cs:906).
+    # Untested on real files: none of these versions is at hand.
+    palette = list(flver_mesh.bone_indices) if version <= PALETTE_LAST_VERSION else []
     for i in range(len(vertices.positions)):
         indices = vertices.bone_indices[i]
+        if indices is not None and palette:
+            indices = tuple(palette[n] if 0 <= n < len(palette) else n for n in indices)
         weights = vertices.bone_weights[i]
         weighted = []
         if not static and indices is not None and weights is not None:
@@ -67,7 +78,7 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
     material_name = flver_data.materials[flver_mesh.material_index].name
     mesh_name = f"{base_name}_{material_name}"
 
-    bindings = vertex_bindings(flver_mesh, inflated_mesh.vertices, len(flver_data.bones))
+    bindings = vertex_bindings(flver_mesh, inflated_mesh.vertices, len(flver_data.bones), flver_data.header.version)
     static = flver_mesh.dynamic_mode == Mesh.DynamicMode.NON_DYNAMIC
 
     # Create vertices with coordinate conversion

@@ -50,6 +50,12 @@ This addon has been streamlined from the original. The following features have b
 - **Yabber dependency** - No longer required
 - **texconv.exe dependency** - No longer required
 
+## Known limits
+
+- **FLVER version 0x20010 and older (Dark Souls 2 and earlier):** a mesh's vertex bone indices are read as pointing
+  into the mesh's own bone list, as other FromSoftware tools read them. This has been tested on made-up files only.
+- **SpeedTree models** and **edge-compressed vertex data** (PlayStation 3 files) are not read.
+
 ## Develop
 
 The add-on's files are in `src/`:

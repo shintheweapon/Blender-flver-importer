@@ -337,5 +337,35 @@ class ZeroWeightTests(ImportCase):
             self.assertEqual({k: oracle.float32(v) for k, v in groups.items()}, expected, f'vertex {j}')
 
 
+class PaletteTests(ImportCase):
+    """palette: version 0x20010; the mesh's palette is [3, 1] and vertex bone indices point into it."""
+
+    def test_bone_indices_go_through_the_mesh_palette_in_old_versions(self):
+        data = oracle.load_fixture('palette')
+        mesh = data['meshes'][0]
+        self.assertEqual(data['version'], 0x20010)
+        self.import_fixtures('palette')
+        obj = self.meshes()[0]
+        armature = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+        names = [b.name for b in oracle.bones_by_node(armature)]
+        for j, vertex in enumerate(obj.data.vertices):
+            local = mesh['bone_indices'][j][0]
+            groups = [obj.vertex_groups[g.group].name for g in vertex.groups if g.weight > 0]
+            self.assertEqual(groups, [names[mesh['palette'][local]]], f'vertex {j}')
+
+    def test_newer_versions_use_bone_indices_as_node_indices(self):
+        # palette_new: the same mesh and palette, version 0x2001A
+        data = oracle.load_fixture('palette_new')
+        mesh = data['meshes'][0]
+        self.assertEqual((data['version'], mesh['palette']), (0x2001A, [3, 1]))
+        self.import_fixtures('palette_new')
+        obj = self.meshes()[0]
+        armature = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+        names = [b.name for b in oracle.bones_by_node(armature)]
+        for j, vertex in enumerate(obj.data.vertices):
+            groups = [obj.vertex_groups[g.group].name for g in vertex.groups if g.weight > 0]
+            self.assertEqual(groups, [names[mesh['bone_indices'][j][0]]], f'vertex {j}')
+
+
 if __name__ == '__main__':
     unittest.main()
