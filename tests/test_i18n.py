@@ -92,7 +92,7 @@ class ChineseInterfaceTests(unittest.TestCase):
         expected = {
             "Coordinate System": "坐标系",
             "Z-up (Blender)": "Z轴朝上 (Blender)",
-            "Y-up (Native)": "Y轴朝上 (原生)",
+            "Y-up (Z mirrored)": "Y轴朝上（Z 轴镜像）",
             "Connect Child Bones": "连接子骨骼",
         }
         shown = {}

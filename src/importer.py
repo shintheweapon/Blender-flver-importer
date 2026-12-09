@@ -17,7 +17,7 @@ def import_flver(file_path, z_up=True, connect_bones=False):
     Args:
         file_path (Path): Path to the .flver file.
         z_up (bool): If True, convert to Blender's Z-up coordinate system.
-                     If False, keep FromSoftware's Y-up coordinate system.
+                     If False, keep Y up and negate Z (a mirror, as in glTF).
     """
     file_path = Path(file_path)
     print(f"Importing FLVER from {file_path}")

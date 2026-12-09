@@ -17,8 +17,9 @@ _TEXTS = {
     "Coordinate System": "坐标系",
     "Z-up (Blender)": "Z轴朝上 (Blender)",
     "Convert to Blender's Z-up coordinate system": "转换为 Blender 的 Z 轴朝上坐标系",
-    "Y-up (Native)": "Y轴朝上 (原生)",
-    "Keep FromSoftware's Y-up coordinate system": "保留 FromSoftware 的 Y 轴朝上坐标系",
+    "Y-up (Z mirrored)": "Y轴朝上（Z 轴镜像）",
+    "Y up, with Z negated so the model is the right way round, as in glTF (faces +Z)":
+        "Y 轴朝上，并将 Z 取反，使模型方向正确，与 glTF 相同（面向 +Z）",
     "Connect Child Bones": "连接子骨骼",
     ("Connect single-child bones to their parent (sets use_connect). "
      "Branching bones are unaffected."):

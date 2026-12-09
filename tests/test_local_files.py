@@ -142,5 +142,35 @@ class BoneLocalTests(unittest.TestCase):
                 self.check_role(role)
 
 
+class WindingLocalTests(unittest.TestCase):
+    """Faces point the way the file's normals do, in both options (see oracle.winding_mismatches)."""
+
+    def setUp(self):
+        src.register()
+
+    def tearDown(self):
+        src.unregister()
+
+    def check(self, option):
+        for role in ROLES:
+            with self.subTest(role=role, option=option):
+                path = helpers.local_path(role)
+                data = oracle.load_local(role)
+                if path is None or data is None:
+                    self.skipTest(f'no "{role}" file or oracle reading on this machine')
+                helpers.new_scene()
+                folder, name = os.path.split(path)
+                bpy.ops.import_scene.flver(directory=folder, files=[{'name': name}], coordinate_system=option)
+                objects = oracle.by_index(o for o in bpy.data.objects if o.type == 'MESH')
+                mismatches, checked = oracle.winding_mismatches(data, objects, option)
+                self.assertEqual(mismatches, 0, f'{mismatches} of {checked} faces')
+
+    def test_z_up(self):
+        self.check('Z_UP')
+
+    def test_y_up(self):
+        self.check('Y_UP')
+
+
 if __name__ == '__main__':
     unittest.main()

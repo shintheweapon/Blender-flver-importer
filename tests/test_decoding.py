@@ -367,5 +367,34 @@ class PaletteTests(ImportCase):
             self.assertEqual(groups, [names[mesh['bone_indices'][j][0]]], f'vertex {j}')
 
 
+class WindingTests(ImportCase):
+    """Faces point the way the file's normals do, in both options (see oracle.winding_mismatches)."""
+
+    FIXTURES = ['static', 'facesets', 'bones', 'doubled', 'degenerate', 'skinned_zero']
+
+    def check(self, option):
+        self.option = option
+        for name in self.FIXTURES:
+            helpers.new_scene()
+            self.import_fixtures(name)
+            mismatches, checked = oracle.winding_mismatches(oracle.load_fixture(name), self.meshes(), option)
+            self.assertGreater(checked, 0, name)
+            self.assertEqual(mismatches, 0, f'{option} {name}: {mismatches} of {checked} faces')
+
+    def test_z_up(self):
+        self.check('Z_UP')
+
+    def test_y_up(self):
+        self.check('Y_UP')
+
+    def test_y_up_points_up_y_and_mirrors_z(self):
+        # A point at FLVER (x, y, z) lands at (x, y, -z) with Y-up
+        data = oracle.load_fixture('precision')
+        self.option = 'Y_UP'
+        self.import_fixtures('precision')
+        x, y, z = data['meshes'][0]['position'][0]
+        self.assertTrue(close(self.meshes()[0].data.vertices[0].co, (x, y, -z)))
+
+
 if __name__ == '__main__':
     unittest.main()

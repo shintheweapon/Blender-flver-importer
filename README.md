@@ -7,7 +7,7 @@ A Blender addon for importing FLVER model files from FromSoftware games. This is
 - Direct `.flver` file import
 - Blender 4.2+ extension (uses `blender_manifest.toml`, no legacy `bl_info`)
 - Armature/rig import with bone weights
-- Coordinate system selection (Z-up Blender / Y-up Native)
+- Coordinate system selection (Z-up Blender / Y-up with Z mirrored)
 - Connect Child Bones option for cleaner armature display
 - Simplified Chinese (简体中文) UI translation
 - Support for newer games including Elden Ring Nightreign
@@ -36,7 +36,7 @@ A Blender addon for importing FLVER model files from FromSoftware games. This is
 1. Go to **File > Import > FromSoftware FLVER (.flver)**
 2. Select the coordinate system:
    - **Z-up (Blender)** - Converts to Blender's coordinate system
-   - **Y-up (Native)** - Keeps FromSoftware's original coordinate system
+   - **Y-up (Z mirrored)** - Keeps Y up and negates Z, so the model is the right way round (as in glTF, facing +Z)
 3. Optionally toggle **Connect Child Bones**: connects single-child bones to their parent for a cleaner rig display (enabled by default; branching bones are unaffected)
 4. Select one or multiple `.flver` files to import
 

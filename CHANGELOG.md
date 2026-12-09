@@ -44,6 +44,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Simplified Chinese UI: the Coordinate System option shows the add-on's 坐标系 instead of Blender's own 坐标系统
 
 ### Changed
+- The Y-up option is now **Y-up (Z mirrored)**: it keeps Y up and negates Z, so the model is the right way round and
+  its faces point outwards (as in glTF, facing +Z). Before, it kept the file's coordinates unchanged, which in Blender
+  gave a mirror image with its faces pointing inwards
 - Maintainer is now shintheweapon
 - The source moved into `src/`, with a build script (`build.ps1`) and a test suite (`tests/`)
 - The release zip is named `io_import_flver-<version>.zip` (was `io_import_flver_vX.X.X.zip`)

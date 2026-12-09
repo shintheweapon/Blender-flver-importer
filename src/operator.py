@@ -36,7 +36,8 @@ class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
         translation_context=CONTEXT,
         items=[
             ('Z_UP', "Z-up (Blender)", "Convert to Blender's Z-up coordinate system"),
-            ('Y_UP', "Y-up (Native)", "Keep FromSoftware's Y-up coordinate system"),
+            ('Y_UP', "Y-up (Z mirrored)",
+             "Y up, with Z negated so the model is the right way round, as in glTF (faces +Z)"),
         ],
         default='Z_UP',
     )

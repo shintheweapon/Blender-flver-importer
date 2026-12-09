@@ -163,6 +163,59 @@ def by_index(objects) -> Dict[int, object]:
     return {o['flver_mesh_index']: o for o in objects if 'flver_mesh_index' in o}
 
 
+def axis_matrix(option: str) -> Matrix:
+    """The 3x3 matrix of an option's axis map (both are mirrors: determinant -1)."""
+    return Matrix([AXIS_MAPS[option](*row) for row in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]).transposed()
+
+
+def winding_mismatches(data: dict, objects: Dict[int, object], option: str) -> Tuple[int, int]:
+    """
+    Count faces whose winding disagrees with the file's normals in Blender.
+
+    The game's convention (er_conventions, measured): a triangle's stored normals oppose
+    ``(b - a) x (c - a)`` in FLVER space. Each import option mirrors one axis and keeps the
+    index order, so in Blender the face normal from the winding agrees with the normals
+    exactly where FLVER's opposed them; a node with a mirroring world matrix reverses that
+    once more. The normals are mapped as normals (inverse transpose).
+
+    Parameters
+    ----------
+    data : dict
+        A loaded oracle JSON.
+    objects : dict
+        Mesh objects by FLVER mesh index (:func:`by_index`).
+    option : str
+        ``"Z_UP"`` or ``"Y_UP"``.
+
+    Returns
+    -------
+    tuple of int
+        ``(mismatches, faces checked)``.
+    """
+    axes = axis_matrix(option)
+    worlds = [node_world(n).to_3x3() for n in data['nodes']]
+    mismatches = checked = 0
+    for index, mesh in drawable_meshes(data):
+        obj = objects[index]
+        for poly, tri in zip(obj.data.polygons, drop_degenerate(mesh['triangles'])):
+            m = axes
+            if not mesh['dynamic']:
+                w = mesh['normal_w'][tri[0]]
+                node = w if 0 <= w < len(worlds) else mesh['bone_indices'][tri[0]][0]
+                m = axes @ worlds[node]
+            p = [Vector(mesh['position'][i]) for i in tri]
+            n = sum((Vector(mesh['normal'][i]) for i in tri), Vector())
+            d = n.dot((p[1] - p[0]).cross(p[2] - p[0]))
+            if d == 0 or n.length == 0:
+                continue
+            expected_agree = (d < 0) == (m.determinant() < 0)
+            agrees = poly.normal.dot(m.inverted().transposed() @ n) > 0
+            checked += 1
+            if agrees != expected_agree:
+                mismatches += 1
+    return mismatches, checked
+
+
 def bones_by_node(armature) -> list:
     """
     An armature's bones in FLVER node order, by their ``flver_node_index`` custom property.
