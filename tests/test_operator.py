@@ -6,6 +6,7 @@ import bpy
 
 import helpers
 import src
+from src import operator
 
 
 # Blender's name for the registered operator type (from its bl_idname import_scene.flver)
@@ -26,7 +27,7 @@ class RegisterTests(unittest.TestCase):
         src.register()
         try:
             self.assertTrue(hasattr(bpy.types, OPERATOR_TYPE))
-            self.assertIn(src.menu_import, import_menu_functions())
+            self.assertIn(operator.menu_import, import_menu_functions())
         finally:
             src.unregister()
 
@@ -34,7 +35,7 @@ class RegisterTests(unittest.TestCase):
         src.register()
         src.unregister()
         self.assertFalse(hasattr(bpy.types, OPERATOR_TYPE))
-        self.assertNotIn(src.menu_import, import_menu_functions())
+        self.assertNotIn(operator.menu_import, import_menu_functions())
 
 
 class OptionTests(unittest.TestCase):

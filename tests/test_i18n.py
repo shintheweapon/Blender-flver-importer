@@ -7,6 +7,7 @@ import bpy
 
 import helpers
 import src
+from src import i18n_zh_hans
 
 
 def fields(text):
@@ -32,7 +33,7 @@ class TableTests(unittest.TestCase):
     def setUp(self):
         helpers.new_scene()
         src.register()
-        self.table = src._translations['zh_HANS']
+        self.table = i18n_zh_hans.table()
 
     def tearDown(self):
         src.unregister()
