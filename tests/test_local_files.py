@@ -40,7 +40,7 @@ def f32(values):
 
 # Every local role; 'souls_formats_project' in local_paths.json is a setting, not a file
 ROLES = ['weapon', 'body', 'bb_body', 'static', 'half4_uv', 'byte4_uv', 'nr_ushort2', 'sk_static_degenerate',
-         'mod_crash']
+         'mod_crash', 'many_uv']
 
 
 class DecodeLocalTests(unittest.TestCase):
@@ -60,6 +60,8 @@ class DecodeLocalTests(unittest.TestCase):
                 'normal': ([f32(n) + [w] for n, w in zip(v.normals, v.normal_w)],
                            [f32(n) + [w] for n, w in zip(expected['normal'], expected['normal_w'])]),
                 'uv sets': ([[f32(uv) for uv in s] for s in v.uv_sets], [[f32(uv) for uv in s] for s in expected['uvs']]),
+                'tangents': ([[f32(t) for t in s] for s in v.tangents], [[f32(t) for t in s] for s in expected['tangents']]),
+                'colours': ([[f32(c) for c in s] for s in v.colors], [[f32(c) for c in s] for s in expected['colors']]),
             }
             if all(w is not None for w in v.bone_weights):
                 checks['bone weights'] = ([f32(w) for w in v.bone_weights], [f32(w) for w in expected['bone_weights']])

@@ -221,8 +221,14 @@ class DecodeTests(unittest.TestCase):
         if semantic == 'UV':
             return ([[as_float32(uv) for uv in s] for s in v.uv_sets],
                     [[as_float32(uv) for uv in s] for s in expected['uvs']])
-        # Tangent, Bitangent, VertexColor: not imported yet; the position after them must still be right
-        return [as_float32(p) for p in v.positions], [as_float32(p) for p in expected['position']]
+        tangents = ([[as_float32(t) for t in s] for s in v.tangents],
+                    [[as_float32(t) for t in s] for s in expected['tangents']])
+        if semantic == 'VertexColor':
+            return (([[as_float32(c) for c in s] for s in v.colors], tangents[0]),
+                    ([[as_float32(c) for c in s] for s in expected['colors']], tangents[1]))
+        # Tangent: the tested set and the Byte4E set after it; Bitangent (not imported): the Byte4E
+        # tangent after it, whose place shows the bitangent's size was right
+        return tangents
 
 
 # The order of tests/oracle/Fixtures.cs Layouts(), written out again here

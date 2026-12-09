@@ -122,6 +122,22 @@ def _uv_int16_two_pairs(buf, o, f):
     return (a / f, b / f, c / f, d / f)
 
 
+def _byte_norm4(buf, o, f):
+    """SoulsFormats' ReadByteNormXYZW: (byte - 127) / 127 for each of X, Y, Z, W."""
+    return tuple(_byte_norm(b) for b in struct.unpack_from('<BBBB', buf, o))
+
+
+def _tangent_sbyte4(buf, o, f):
+    """SoulsFormats' ReadSByteNormWZYX: signed bytes / 127, stored W, Z, Y, X."""
+    w, z, y, x = struct.unpack_from('<bbbb', buf, o)
+    return (x / 127.0, y / 127.0, z / 127.0, w / 127.0)
+
+
+def _color_bytes(buf, o, f):
+    """SoulsFormats' ReadByteRGBA: R, G, B, A bytes / 255."""
+    return tuple(b / 255.0 for b in struct.unpack_from('<BBBB', buf, o))
+
+
 DECODERS = {
     (_AT.POSITION, _DT.FLOAT3): lambda buf, o, f: struct.unpack_from('<fff', buf, o),
     (_AT.POSITION, _DT.FLOAT4): lambda buf, o, f: struct.unpack_from('<fff', buf, o),
@@ -159,6 +175,18 @@ DECODERS = {
     (_AT.UV, _DT.HALF2): _uv_int16_pair,
     (_AT.UV, _DT.SHORT4): _uv_int16_two_pairs,
     (_AT.UV, _DT.HALF4): _uv_int16_two_pairs,
+
+    (_AT.TANGENT, _DT.FLOAT4): lambda buf, o, f: struct.unpack_from('<ffff', buf, o),
+    (_AT.TANGENT, _DT.COLOR): _byte_norm4,
+    (_AT.TANGENT, _DT.UBYTE4): _byte_norm4,
+    (_AT.TANGENT, _DT.UBYTE4_NORM): _byte_norm4,
+    (_AT.TANGENT, _DT.BYTE4E): _byte_norm4,
+    (_AT.TANGENT, _DT.BYTE4_NORM): _tangent_sbyte4,
+    (_AT.TANGENT, _DT.SHORT4_NORM): lambda buf, o, f: tuple(s / 32767.0 for s in struct.unpack_from('<hhhh', buf, o)),
+
+    (_AT.VERTEX_COLOR, _DT.FLOAT4): lambda buf, o, f: struct.unpack_from('<ffff', buf, o),
+    (_AT.VERTEX_COLOR, _DT.COLOR): _color_bytes,
+    (_AT.VERTEX_COLOR, _DT.UBYTE4_NORM): _color_bytes,
 }
 
 # Members kept one value per vertex. When a mesh's vertex buffers hold the same
@@ -194,8 +222,11 @@ def decoder(member):
                          type=member.data_type.name) from None
 
 
-# Semantics read so far; the others (tangents, bitangents, colours) are skipped by their size
-READ = set(PER_VERTEX) | {_AT.NORMAL, _AT.UV}
+# Semantics read; bitangents are skipped by their size
+READ = set(PER_VERTEX) | {_AT.NORMAL, _AT.UV, _AT.TANGENT, _AT.VERTEX_COLOR}
+
+# Semantics that add one set per member, as SoulsFormats' Vertex.Tangents and Vertex.Colors do
+SETS = {_AT.TANGENT: 'tangents', _AT.VERTEX_COLOR: 'colors'}
 
 
 def inflate_vertex_buffer(vertex_buffer, vertices, layout, version):
@@ -209,7 +240,8 @@ def inflate_vertex_buffer(vertex_buffer, vertices, layout, version):
     vertices : InflatedMesh.Vertices
         The mesh's lists, made for ``vertex_count`` vertices. Position, bone
         weights, bone indices, normal and normal W are set per vertex; each
-        UV member adds one or two UV sets to ``uv_sets``.
+        UV member adds one or two UV sets to ``uv_sets``, each tangent member
+        a set to ``tangents`` and each colour member a set to ``colors``.
     layout : list of VertexBufferStructMember
         The buffer's member layout.
     version : int
@@ -234,6 +266,8 @@ def inflate_vertex_buffer(vertex_buffer, vertices, layout, version):
         elif member.attribute_type == _AT.NORMAL:
             vertices.normals[:] = [tuple(n) for n, w in values]
             vertices.normal_w[:] = [w for n, w in values]
+        elif member.attribute_type in SETS:
+            getattr(vertices, SETS[member.attribute_type]).append([tuple(v) for v in values])
         else:
             vertices.uv_sets.append([tuple(v[0:2]) for v in values])
             if member.data_type in TWO_UV_SETS:

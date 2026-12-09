@@ -250,6 +250,9 @@ class InflatedMesh:
             self.normals = [None] * count
             self.normal_w = [None] * count
             self.uv_sets = []
+            # Per tangent set, per vertex (x, y, z, w); per colour set, per vertex (r, g, b, a)
+            self.tangents = []
+            self.colors = []
 
     def __init__(self, vertex_count=0):
         self.faces = []
