@@ -11,7 +11,9 @@ from mathutils import Vector
 import helpers
 import oracle
 import src
+from src import messages
 from src.flver.decode import inflate
+from src.flver.errors import FlverError
 from src.flver.reader import read_flver
 
 
@@ -96,6 +98,41 @@ class FileListTests(ImportCase):
         bpy.ops.import_scene.flver(filepath=os.path.join(self.folder, 'good.flver'))
         self.assertIn('good', bpy.data.collections)
         self.assertEqual(sorted(self.meshes()), [0])
+
+
+class CutVertexDataTests(ImportCase):
+    """A file that ends inside its vertex data is reported as ending early."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder)
+        with open(oracle.fixture_path('precision'), 'rb') as fp:
+            self.data = fp.read()
+        # Where the vertex buffer that ends last in the file starts, and its stride
+        buffers = read_flver(oracle.fixture_path('precision')).vertex_buffers
+        self.start, self.stride = max((self.data.find(b.buffer_data), b.struct_size) for b in buffers)
+
+    def import_cut(self, length):
+        """Import the fixture's first ``length`` bytes as cut.flver."""
+        with open(os.path.join(self.folder, 'cut.flver'), 'wb') as fp:
+            fp.write(self.data[:length])
+        try:
+            bpy.ops.import_scene.flver(directory=self.folder, files=[{'name': 'cut.flver'}])
+        except RuntimeError as error:
+            self.error = str(error)
+
+    def test_a_cut_after_a_whole_vertex_is_reported_as_ending_early(self):
+        self.import_cut(self.start + self.stride)
+        self.assertIsNotNone(self.error)
+        self.assertIn('cut.flver', self.error)
+        self.assertIn('ends early', self.error)
+
+    def test_a_cut_inside_a_vertex_is_reported_as_ending_early(self):
+        self.import_cut(self.start + self.stride + self.stride // 2)
+        self.assertIsNotNone(self.error)
+        self.assertIn('cut.flver', self.error)
+        self.assertIn('ends early', self.error)
 
 
 def cyclic(triangle):
@@ -183,6 +220,18 @@ class DecodeTests(unittest.TestCase):
 
     def inflate(self, name):
         return inflate(read_flver(oracle.fixture_path(name)))
+
+    def test_a_buffer_shorter_than_its_vertices_is_reported_as_ending_early(self):
+        # A header whose buffer length is less than vertex count x stride; cut by half a vertex and by a whole one
+        for cut in ('half', 'whole'):
+            with self.subTest(cut=cut):
+                flver = read_flver(oracle.fixture_path('precision'))
+                buffer = flver.vertex_buffers[0]
+                length = len(buffer.buffer_data) - (buffer.struct_size // 2 if cut == 'half' else buffer.struct_size)
+                buffer.buffer_data = buffer.buffer_data[:length]
+                with self.assertRaises(FlverError) as caught:
+                    inflate(flver)
+                self.assertEqual(caught.exception.template, messages.FILE_ENDS_EARLY)
 
     def test_each_uv_member_is_its_own_set(self):
         data = oracle.load_fixture('doubled')['meshes'][0]

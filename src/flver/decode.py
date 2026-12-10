@@ -235,6 +235,31 @@ READ = set(PER_VERTEX) | {_AT.NORMAL, _AT.UV, _AT.TANGENT, _AT.VERTEX_COLOR}
 SETS = {_AT.TANGENT: 'tangents', _AT.VERTEX_COLOR: 'colors'}
 
 
+def check_members_fit(vertex_buffer, layout):
+    """
+    Check that every member read ends inside the buffer, for every vertex.
+
+    Parameters
+    ----------
+    vertex_buffer : VertexBuffer
+        The buffer, with ``vertex_count`` vertices of ``struct_size`` bytes.
+    layout : list of VertexBufferStructMember
+        The buffer's member layout.
+
+    Raises
+    ------
+    FlverError
+        When a member of the last vertex ends past the buffer.
+    """
+    count = vertex_buffer.vertex_count
+    if count == 0:
+        return
+    last = (count - 1) * vertex_buffer.struct_size
+    for member in layout:
+        if member.attribute_type in READ and last + member.struct_offset + member.size() > len(vertex_buffer.buffer_data):
+            raise FlverError(messages.FILE_ENDS_EARLY)
+
+
 def inflate_vertex_buffer(vertex_buffer, vertices, layout, version):
     """
     Decode one vertex buffer into a mesh's vertex lists.
@@ -252,10 +277,17 @@ def inflate_vertex_buffer(vertex_buffer, vertices, layout, version):
         The buffer's member layout.
     version : int
         The FLVER version.
+
+    Raises
+    ------
+    FlverError
+        When a member read for the last vertex would end past the buffer:
+        the header gives a buffer shorter than its vertices.
     """
     struct_size = sum(member.size() for member in layout)
     if vertex_buffer.struct_size != struct_size:
         print(f"Warning: struct size mismatch (expected {vertex_buffer.struct_size}, calculated {struct_size})")
+    check_members_fit(vertex_buffer, layout)
     assert len(vertex_buffer.buffer_data) % vertex_buffer.struct_size == 0
 
     count = vertex_buffer.vertex_count
