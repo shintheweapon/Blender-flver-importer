@@ -266,6 +266,9 @@ def read_vertex_buffer(reader, data_offset):
 
     # Read buffer data
     buffer_data = reader.read(buffer_length, data_offset + buffer_offset)
+    if len(buffer_data) < buffer_length:
+        # The end of the file inside the vertex data: a cut-short or broken file
+        raise FlverError(messages.FILE_ENDS_EARLY)
 
     return flver.VertexBuffer(
         buffer_index=buffer_index,

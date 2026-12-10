@@ -52,7 +52,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A mesh's bone list is read with its stored count (an empty count no longer reads unrelated data)
 - No bone is left without length (Blender deletes such bones), also when Connect Child Bones meets a child on its
   parent's position
-- A FLVER file that is cut short no longer hangs Blender; it is reported as ending early
+- A FLVER file that is cut short no longer hangs Blender; it is reported as ending early, also when it ends inside its
+  vertex data (that gave an assertion or struct error)
 - When one of several chosen files fails to import, the failure is reported with the file's name and the other files
   still import
 - An import called from a script with only `filepath` set imports that file
@@ -69,6 +70,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A mesh without UV sets gets no UV map; it got one filled with (0, 1)
 - The source moved into `src/`, with a build script (`build.ps1`) and a test suite (`tests/`)
 - The release zip is named `io_import_flver-<version>.zip` (was `io_import_flver_vX.X.X.zip`)
+- Vertex data is decoded with numpy, which Blender bundles: one array step per vertex member instead of one Python
+  step per vertex. The decoded values are the same
 
 ## [0.2.0] - 2026-03-19
 
