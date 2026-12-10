@@ -57,6 +57,20 @@ class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
         default=True,
     )
 
+    import_dummies: BoolProperty(
+        name="Import Dummies",
+        translation_context=CONTEXT,
+        description="Make an empty for each dummy point (FLVER markers for hits, effects and attachments)",
+        default=True,
+    )
+
+    parent_to_attach: BoolProperty(
+        name="Parent to Attach Bone",
+        translation_context=CONTEXT,
+        description="Each dummy follows its attach bone; off, its parent bone",
+        default=True,
+    )
+
     def execute(self, context):
         from .importer import import_flver
 
@@ -66,7 +80,8 @@ class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
         for file_path in self.file_paths():
             try:
                 import_flver(file_path, z_up=z_up, connect_bones=connect_bones,
-                             custom_normals=self.custom_normals)
+                             custom_normals=self.custom_normals, import_dummies=self.import_dummies,
+                             parent_to_attach=self.parent_to_attach)
             except FlverError as error:
                 self.report_failure(file_path, pgettext_rpt(error.template).format(**error.fields))
             except Exception as error:

@@ -277,6 +277,52 @@ def direction_in_blender(data: dict, mesh: dict, vertex: int, xyz, option: str, 
     return map_point(option, v)
 
 
+def dummy_in_blender(data: dict, dummy: dict, option: str) -> Tuple[Vector, Optional[Matrix]]:
+    """
+    Where a dummy should sit in Blender, and how it should be turned.
+
+    The dummy's position, forward and upward are in its parent node's space (the node's world matrix
+    takes them to FLVER space). Its frame is Aqua's ``CreateWorld(position, -forward, upward)``: Z along
+    forward, Y toward upward. Carried through the option's axis map, which is a mirror, Blender's frame is
+    Z = forward, X = upward x Z, Y = Z x X, all unit length.
+
+    Parameters
+    ----------
+    data : dict
+        A loaded oracle JSON.
+    dummy : dict
+        One of its dummies.
+    option : str
+        ``"Z_UP"`` or ``"Y_UP"``.
+
+    Returns
+    -------
+    tuple
+        The location, and the 3x3 rotation, or None when the frame is degenerate (zero forward, upward
+        zero or parallel to forward, or the upward vector not used).
+    """
+    nodes = data['nodes']
+    world = node_world(nodes[dummy['parent']]) if 0 <= dummy['parent'] < len(nodes) else Matrix.Identity(4)
+    axes = axis_matrix(option)
+    location = axes @ (world @ Vector(dummy['position']))
+    forward = axes @ (world.to_3x3() @ Vector(dummy['forward']))
+    upward = axes @ (world.to_3x3() @ Vector(dummy['upward']))
+    if (not dummy['use_upward_vector'] or forward.length == 0 or upward.length == 0
+            or upward.normalized().cross(forward.normalized()).length < 1e-6):
+        return location, None
+    z = forward.normalized()
+    x = upward.cross(z).normalized()
+    return location, Matrix((x, z.cross(x), z)).transposed()
+
+
+def dummy_parent_node(data: dict, dummy: dict, to_attach: bool) -> Optional[int]:
+    """The node whose bone a dummy's empty is parented to: the attach node (when asked and set), else the parent."""
+    count = len(data['nodes'])
+    if to_attach and 0 <= dummy['attach'] < count:
+        return dummy['attach']
+    return dummy['parent'] if 0 <= dummy['parent'] < count else None
+
+
 def sheared(node: dict, tolerance: float = 1e-4) -> bool:
     """
     Whether a node's world axes are not at right angles: its 3x3 columns, made unit length, are more than

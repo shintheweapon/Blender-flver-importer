@@ -27,6 +27,12 @@ _TEXTS = {
     "Custom Normals": "自定义法向",
     "Use the file's vertex normals. Off: Blender computes smooth normals from the faces":
         "使用文件中的顶点法向。关闭时由 Blender 根据面计算平滑法向",
+    "Import Dummies": "导入 Dummy",
+    "Make an empty for each dummy point (FLVER markers for hits, effects and attachments)":
+        "为每个 Dummy 点创建空物体（FLVER 中用于命中、特效和挂载的标记点）",
+    "Parent to Attach Bone": "Dummy 父级设为挂载骨骼",
+    "Each dummy follows its attach bone; off, its parent bone":
+        "每个 Dummy 跟随其挂载骨骼；关闭时跟随其父骨骼",
 }
 
 # Report texts (messages.py); reports are looked up under the default context

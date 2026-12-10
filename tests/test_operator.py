@@ -60,6 +60,10 @@ class OptionTests(unittest.TestCase):
     def test_custom_normals_is_on_by_default(self):
         self.assertTrue(self.props['custom_normals'].default)
 
+    def test_import_dummies_and_parent_to_attach_bone_are_on_by_default(self):
+        self.assertTrue(self.props['import_dummies'].default)
+        self.assertTrue(self.props['parent_to_attach'].default)
+
     def test_the_file_filter_shows_flver_files(self):
         self.assertEqual(self.props['filter_glob'].default, '*.flver')
 
