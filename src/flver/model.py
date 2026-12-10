@@ -1,5 +1,6 @@
+# The FLVER data classes, as the reader fills them
+
 from enum import Enum
-import struct
 
 
 class Endianness(Enum):
@@ -47,14 +48,16 @@ class Dummy:
 
 
 class Material:
-    def __init__(self, name, mtd_path, texture_count, texture_index, flags,
-                 unk18):
+    def __init__(self, name, mtd_path, texture_count, texture_index, string_bytes,
+                 index):
         self.name = name
         self.mtd_path = mtd_path
         self.texture_count = texture_count
         self.texture_index = texture_index
-        self.flags = flags
-        self.unk18 = unk18
+        # The size of the material's strings, as SoulsFormats' CalculateNumStringBytes gives it (not used)
+        self.string_bytes = string_bytes
+        # SoulsFormats' Material.Index: the material's index in the material list, used since Sekiro in cutscenes
+        self.index = index
 
 
 class Bone:
@@ -68,6 +71,7 @@ class Bone:
         self.child_index = child_index
         self.scale = scale
         self.next_sibling_index = next_sibling_index
+        self.previous_sibling_index = previous_sibling_index
         self.bounding_box_min = bounding_box_min
         self.unk3C = unk3C
         self.bounding_box_max = bounding_box_max
@@ -104,32 +108,16 @@ class IndexBuffer:
         SHOW = 0
         CULL = 1
 
-    def __init__(self, detail_flags, primitive_mode, backface_visibility,
+    def __init__(self, flags, detail_flags, primitive_mode, backface_visibility,
                  unk06, indices):
+        # All flag bits as read; 0 marks a mesh's main face set. detail_flags
+        # holds only the bits DetailFlags names.
+        self.flags = flags
         self.detail_flags = detail_flags
         self.primitive_mode = primitive_mode
         self.backface_visibility = backface_visibility
         self.unk06 = unk06
         self.indices = indices
-
-    def _inflate(self, faces):
-        if self.primitive_mode == self.PrimitiveMode.TRIANGLES:
-            for i in range(0, len(self.indices), 3):
-                faces.append(tuple(self.indices[i:i + 3]))
-        else:
-            direction = -1
-            f1 = self.indices[0]
-            f2 = self.indices[1]
-            for i in range(2, len(self.indices)):
-                f3 = self.indices[i]
-                direction *= -1
-                if f1 != f2 and f2 != f3 and f3 != f1:
-                    if direction > 0:
-                        faces.append((f1, f2, f3))
-                    else:
-                        faces.append((f1, f3, f2))
-                f1 = f2
-                f2 = f3
 
 
 class VertexBuffer:
@@ -140,39 +128,6 @@ class VertexBuffer:
         self.struct_size = struct_size
         self.vertex_count = vertex_count
         self.buffer_data = buffer_data
-
-    def _inflate(self, vertices, struct, version):
-        struct_size = sum(member.size() for member in struct)
-        if self.struct_size != struct_size:
-            print(f"Warning: struct size mismatch (expected {self.struct_size}, calculated {struct_size})")
-        assert len(self.buffer_data) % self.struct_size == 0
-
-        # For now, only select from a limited set of attributes: POSITION,
-        # BONE_WEIGHTS, BONE_INDICES, and UV.
-        struct_members = [
-            member for member in struct if member.attribute_type in {
-                VertexBufferStructMember.AttributeType.POSITION,
-                VertexBufferStructMember.AttributeType.BONE_WEIGHTS,
-                VertexBufferStructMember.AttributeType.BONE_INDICES,
-                VertexBufferStructMember.AttributeType.UV,
-            }
-        ]
-
-        attribute_map = {
-            VertexBufferStructMember.AttributeType.POSITION:
-            vertices.positions,
-            VertexBufferStructMember.AttributeType.BONE_WEIGHTS:
-            vertices.bone_weights,
-            VertexBufferStructMember.AttributeType.BONE_INDICES:
-            vertices.bone_indices,
-            VertexBufferStructMember.AttributeType.UV: 
-            vertices.uv,
-        }
-        for member in struct_members:
-            for i in range(self.vertex_count):
-                data = member._unpack(self.buffer_data, i * self.struct_size, version)
-                attribute_map[member.attribute_type].append(data)
-
 
 
 class VertexBufferStructMember:
@@ -241,6 +196,7 @@ class VertexBufferStructMember:
         self.index = index
 
     def size(self):
+        """The member's size in bytes, as SoulsFormats' LayoutMember.Size gives it."""
         if self.data_type == self.DataType.FLOAT1:
             return 4
         if self.data_type in {
@@ -252,6 +208,7 @@ class VertexBufferStructMember:
                 self.DataType.SHORT2,
                 self.DataType.USHORT2,
                 self.DataType.BYTE4E,
+                self.DataType.HALF2,
         }:
             return 4
         if self.data_type in {
@@ -259,76 +216,16 @@ class VertexBufferStructMember:
                 self.DataType.SHORT4,
                 self.DataType.USHORT4,
                 self.DataType.SHORT4_NORM,
-                self.DataType.HALF2,
+                self.DataType.HALF4,
         }:
             return 8
         if self.data_type == self.DataType.FLOAT3:
             return 12
-        if self.data_type in {
-                self.DataType.FLOAT4,
-                self.DataType.HALF4,
-        }:
+        if self.data_type == self.DataType.FLOAT4:
             return 16
         if self.data_type == self.DataType.EDGE_COMPRESSED:
-            return 0  # EdgeCompressed is handled separately
+            return 1  # As SoulsFormats; its data sits in edge-compressed buffers, which are not read
         raise Exception(f"unknown size for data type: {self.data_type}")
-
-    def _unpack(self, buf, offset, version):
-        if version >= 0x2000F:
-            uv_divisor = 2048.0
-        else:
-            uv_divisor = 1024.0
-        offset += self.struct_offset
-
-        # Float types
-        if self.data_type == self.DataType.FLOAT1:
-            return struct.unpack_from("f", buf, offset)[0]
-        if self.data_type == self.DataType.FLOAT2:
-            return tuple(struct.unpack_from("ff", buf, offset))
-        if self.data_type == self.DataType.FLOAT3:
-            return tuple(struct.unpack_from("fff", buf, offset))
-        if self.data_type == self.DataType.FLOAT4:
-            return tuple(struct.unpack_from("ffff", buf, offset))
-
-        # Byte types
-        if self.data_type in {self.DataType.COLOR, self.DataType.UBYTE4}:
-            return tuple(struct.unpack_from("BBBB", buf, offset))
-        if self.data_type == self.DataType.BYTE4:
-            return tuple(struct.unpack_from("bbbb", buf, offset))
-        if self.data_type == self.DataType.UBYTE4_NORM:
-            values = struct.unpack_from("BBBB", buf, offset)
-            return tuple(v / 255.0 for v in values)
-        if self.data_type == self.DataType.BYTE4_NORM:
-            values = struct.unpack_from("bbbb", buf, offset)
-            return tuple(v / 127.0 for v in values)
-        if self.data_type == self.DataType.BYTE4E:
-            return tuple(struct.unpack_from("BBBB", buf, offset))
-
-        # Short types (used for UV coordinates and bone indices)
-        if self.data_type == self.DataType.SHORT2:
-            uv = struct.unpack_from("hh", buf, offset)
-            return tuple(component / uv_divisor for component in uv)
-        if self.data_type == self.DataType.SHORT4:
-            uv = struct.unpack_from("hhhh", buf, offset)
-            return tuple(component / uv_divisor for component in uv)
-        if self.data_type == self.DataType.USHORT2:
-            uv = struct.unpack_from("HH", buf, offset)
-            return tuple(component / uv_divisor for component in uv)
-        if self.data_type == self.DataType.USHORT4:
-            return tuple(struct.unpack_from("HHHH", buf, offset))
-        if self.data_type == self.DataType.SHORT4_NORM:
-            values = struct.unpack_from("hhhh", buf, offset)
-            return tuple(v / 32767.0 for v in values)
-
-        # Half precision floats
-        if self.data_type == self.DataType.HALF2:
-            return tuple(struct.unpack_from("ee", buf, offset))
-        if self.data_type == self.DataType.HALF4:
-            return tuple(struct.unpack_from("eeee", buf, offset))
-
-        raise Exception(f'Unsupported type {self.data_type}')
-
-        
 
 
 class Texture:
@@ -346,15 +243,25 @@ class Texture:
 
 class InflatedMesh:
     class Vertices:
-        def __init__(self):
-            self.positions = []
-            self.bone_weights = []
-            self.bone_indices = []
-            self.uv = []
+        """One mesh's vertex data: one entry per vertex (None where the
+        layout has no such member), and a list per UV set."""
 
-    def __init__(self):
+        def __init__(self, count=0):
+            self.positions = [None] * count
+            self.bone_weights = [None] * count
+            self.bone_indices = [None] * count
+            self.normals = [None] * count
+            self.normal_w = [None] * count
+            self.uv_sets = []
+            # Per tangent set, per vertex (x, y, z, w); per colour set, per vertex (r, g, b, a)
+            self.tangents = []
+            self.colors = []
+            # Per vertex (x, y, z, w), or None where the layout has no Bitangent member
+            self.bitangents = [None] * count
+
+    def __init__(self, vertex_count=0):
         self.faces = []
-        self.vertices = self.Vertices()
+        self.vertices = self.Vertices(vertex_count)
 
 
 class Flver:
@@ -370,35 +277,3 @@ class Flver:
         self.vertex_buffers = vertex_buffers
         self.vertex_buffer_structs = vertex_buffer_structs
         self.textures = textures
-
-    # For every mesh, combine all index buffers into a single index buffer and
-    # all vertex buffer attributes into individual corresponding attribute
-    # lists.
-    def inflate(self):
-        return [self._inflate_mesh(mesh) for mesh in self.meshes]
-
-    def _inflate_mesh(self, mesh):
-        result = InflatedMesh()
-
-        # Triangulate faces
-        index_buffers = [
-            self.index_buffers[index] for index in mesh.index_buffer_indices
-            if len(self.index_buffers[index].detail_flags) == 0
-        ]
-        if len(index_buffers) == 0:
-            return None
-        assert len(index_buffers) == 1
-        index_buffers[0]._inflate(result.faces)
-
-        # Parse vertex buffer attributes
-        vertex_buffers = [
-            self.vertex_buffers[index] for index in mesh.vertex_buffer_indices
-        ]
-        assert len(vertex_buffers) > 0
-        for vertex_buffer in vertex_buffers:
-            struct = self.vertex_buffer_structs[vertex_buffer.struct_index]
-            vertex_buffer._inflate(vertices=result.vertices,
-                                   struct=struct,
-                                   version=self.header.version)
-
-        return result

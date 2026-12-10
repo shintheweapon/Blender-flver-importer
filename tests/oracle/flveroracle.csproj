@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Writes the test fixtures and dumps FLVER files as JSON through SoulsFormatsNEXT, the reference reader.
+       Build: dotnet build -c Release -p:SoulsFormatsProject=<path to SoulsFormatsNEXT>/SoulsFormats/SoulsFormats.csproj
+       (tests/make_oracle.py does this, with the path from tests/local_paths.json).
+       SoulsFormatsNEXT (https://github.com/soulsmods/SoulsFormatsNEXT) is GPL-3 and is not included here. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(SoulsFormatsProject)' != ''">
+    <ProjectReference Include="$(SoulsFormatsProject)" />
+  </ItemGroup>
+  <Target Name="RequireSoulsFormats" BeforeTargets="ResolveProjectReferences;Build">
+    <Error Condition="'$(SoulsFormatsProject)' == ''"
+           Text="Set SoulsFormatsProject to SoulsFormatsNEXT's SoulsFormats.csproj, e.g. -p:SoulsFormatsProject=&lt;path&gt;/SoulsFormats/SoulsFormats.csproj" />
+  </Target>
+</Project>
