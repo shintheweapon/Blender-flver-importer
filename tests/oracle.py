@@ -277,6 +277,16 @@ def direction_in_blender(data: dict, mesh: dict, vertex: int, xyz, option: str, 
     return map_point(option, v)
 
 
+def sheared(node: dict, tolerance: float = 1e-4) -> bool:
+    """
+    Whether a node's world axes are not at right angles: its 3x3 columns, made unit length, are more than
+    ``tolerance`` from perpendicular (non-uniform scale with a rotation below it). No rotation gives such a node.
+    """
+    m = node_world(node).to_3x3()
+    cols = [m.col[k].normalized() for k in range(3)]
+    return max(abs(cols[0].dot(cols[1])), abs(cols[0].dot(cols[2])), abs(cols[1].dot(cols[2]))) > tolerance
+
+
 def uv_in_blender(uv) -> list:
     """
     An oracle UV as a test reads it back from Blender: Blender holds ``1 - v`` in float32, and the

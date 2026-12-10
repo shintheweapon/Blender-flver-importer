@@ -53,6 +53,39 @@ static class Program
         using var w = new Utf8JsonWriter(stream);
         w.WriteStartObject();
         w.WriteNumber("version", flver.Header.Version);
+        var h = flver.Header;
+        w.WriteStartObject("header");
+        w.WriteBoolean("big_endian", h.BigEndian);
+        w.WriteNumber("version", h.Version);
+        Floats(w, "bounding_box_min", new[] { h.BoundingBoxMin.X, h.BoundingBoxMin.Y, h.BoundingBoxMin.Z });
+        Floats(w, "bounding_box_max", new[] { h.BoundingBoxMax.X, h.BoundingBoxMax.Y, h.BoundingBoxMax.Z });
+        w.WriteBoolean("unicode", h.Unicode);
+        w.WriteBoolean("unk4a", h.Unk4A);
+        w.WriteNumber("unk4c", h.Unk4C);
+        w.WriteNumber("unk5c", h.Unk5C);
+        w.WriteNumber("unk5d", h.Unk5D);
+        w.WriteNumber("unk68", h.Unk68);
+        w.WriteEndObject();
+        w.WriteStartArray("dummies");
+        foreach (var d in flver.Dummies)
+        {
+            w.WriteStartObject();
+            Floats(w, "position", new[] { d.Position.X, d.Position.Y, d.Position.Z });
+            Floats(w, "forward", new[] { d.Forward.X, d.Forward.Y, d.Forward.Z });
+            Floats(w, "upward", new[] { d.Upward.X, d.Upward.Y, d.Upward.Z });
+            w.WriteNumber("reference_id", d.ReferenceID);
+            w.WriteNumber("parent", d.ParentBoneIndex);
+            w.WriteNumber("attach", d.AttachBoneIndex);
+            w.WriteStartArray("color");
+            foreach (int c in new[] { (int)d.Color.R, d.Color.G, d.Color.B, d.Color.A }) w.WriteNumberValue(c);
+            w.WriteEndArray();
+            w.WriteBoolean("flag1", d.Flag1);
+            w.WriteBoolean("use_upward_vector", d.UseUpwardVector);
+            w.WriteNumber("unk30", d.Unk30);
+            w.WriteNumber("unk34", d.Unk34);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
         w.WriteBoolean("speedtree", flver.IsSpeedtree());
         w.WriteStartArray("nodes");
         for (int i = 0; i < flver.Nodes.Count; i++)
@@ -61,6 +94,15 @@ static class Program
             w.WriteStartObject();
             w.WriteString("name", n.Name);
             w.WriteNumber("parent", n.ParentIndex);
+            w.WriteNumber("first_child", n.FirstChildIndex);
+            w.WriteNumber("next_sibling", n.NextSiblingIndex);
+            w.WriteNumber("previous_sibling", n.PreviousSiblingIndex);
+            w.WriteNumber("flags", (int)n.Flags);
+            Floats(w, "translation", new[] { n.Translation.X, n.Translation.Y, n.Translation.Z });
+            Floats(w, "rotation", new[] { n.Rotation.X, n.Rotation.Y, n.Rotation.Z });
+            Floats(w, "scale", new[] { n.Scale.X, n.Scale.Y, n.Scale.Z });
+            Floats(w, "bounding_box_min", new[] { n.BoundingBoxMin.X, n.BoundingBoxMin.Y, n.BoundingBoxMin.Z });
+            Floats(w, "bounding_box_max", new[] { n.BoundingBoxMax.X, n.BoundingBoxMax.Y, n.BoundingBoxMax.Z });
             // System.Numerics row-vector layout: a point p maps to p * world, translation in M41..M43
             var m = World(flver, i);
             Floats(w, "world", new[] { m.M11, m.M12, m.M13, m.M14, m.M21, m.M22, m.M23, m.M24,
@@ -75,6 +117,24 @@ static class Program
             w.WriteBoolean("dynamic", mesh.UseBoneWeights);
             w.WriteNumber("node_index", mesh.NodeIndex);
             w.WriteString("material", flver.Materials[mesh.MaterialIndex].Name);
+            w.WriteNumber("material_index", mesh.MaterialIndex);
+            w.WriteString("mtd", flver.Materials[mesh.MaterialIndex].MTD);
+            w.WriteNumber("material_index_field", flver.Materials[mesh.MaterialIndex].Index);
+            w.WriteStartArray("face_set_flags");
+            foreach (var faceSet in mesh.FaceSets) w.WriteNumberValue((long)(uint)faceSet.Flags);
+            w.WriteEndArray();
+            w.WriteStartArray("layouts");
+            foreach (var vb in mesh.VertexBuffers)
+            {
+                w.WriteStartArray();
+                foreach (var member in flver.BufferLayouts[vb.LayoutIndex])
+                    w.WriteStringValue($"{member.Semantic}:{member.Type}");
+                w.WriteEndArray();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("bitangent");
+            foreach (var v in mesh.Vertices) Floats(w, null, new[] { v.Bitangent.X, v.Bitangent.Y, v.Bitangent.Z, v.Bitangent.W });
+            w.WriteEndArray();
             w.WriteStartArray("palette");
             foreach (int b in mesh.BoneIndices) w.WriteNumberValue(b);
             w.WriteEndArray();
