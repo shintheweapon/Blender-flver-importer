@@ -1,5 +1,7 @@
 # Turns the parsed FLVER structures into per-mesh face and vertex lists
 
+import gc
+
 import numpy as np
 
 from .. import messages
@@ -357,11 +359,29 @@ def rows(values):
     return list(map(tuple, values.tolist()))
 
 
-# For every mesh, combine all index buffers into a single index buffer and
-# all vertex buffer attributes into individual corresponding attribute
-# lists.
 def inflate(flver):
-    return [inflate_mesh(flver, mesh) for mesh in flver.meshes]
+    """
+    Every mesh's triangles and vertex lists (see :func:`inflate_mesh`).
+
+    Python's garbage collector is paused while decoding: the decoder makes
+    millions of small tuples, and the collector would scan them again and
+    again (most of the decoding time on a large file). Nothing it decodes
+    holds a reference cycle, and the values are the same either way. The
+    collector's earlier state is restored afterwards, also when decoding
+    fails.
+
+    Returns
+    -------
+    list
+        Per mesh, an InflatedMesh or None.
+    """
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        return [inflate_mesh(flver, mesh) for mesh in flver.meshes]
+    finally:
+        if was_enabled:
+            gc.enable()
 
 
 def inflate_mesh(flver, mesh):

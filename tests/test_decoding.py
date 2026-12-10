@@ -1,5 +1,6 @@
 # Tests of the import against SoulsFormats' reading of the fixtures (tests/fixtures/*.json)
 
+import gc
 import os
 import shutil
 import tempfile
@@ -12,6 +13,7 @@ import helpers
 import oracle
 import src
 from src import messages
+from src.flver import decode
 from src.flver.decode import inflate
 from src.flver.errors import FlverError
 from src.flver.reader import read_flver
@@ -232,6 +234,44 @@ class DecodeTests(unittest.TestCase):
                 with self.assertRaises(FlverError) as caught:
                     inflate(flver)
                 self.assertEqual(caught.exception.template, messages.FILE_ENDS_EARLY)
+
+    def collector_left_after(self, enabled, flver=None):
+        """Whether the garbage collector is on after ``inflate``, started with it on or off; it ends on."""
+        self.addCleanup(gc.enable)
+        (gc.enable if enabled else gc.disable)()
+        try:
+            inflate(flver or read_flver(oracle.fixture_path('precision')))
+        except FlverError:
+            pass
+        return gc.isenabled()
+
+    def test_the_garbage_collector_is_paused_while_decoding(self):
+        # precision's position is Float3; its decoder notes the collector's state when it runs
+        key = (decode.VertexBufferStructMember.AttributeType.POSITION, decode.VertexBufferStructMember.DataType.FLOAT3)
+        original = decode.DECODERS[key]
+        seen = []
+
+        def noting(raw, factor):
+            seen.append(gc.isenabled())
+            return original(raw, factor)
+        decode.DECODERS[key] = noting
+        self.addCleanup(decode.DECODERS.__setitem__, key, original)
+        self.addCleanup(gc.enable)
+        gc.enable()
+        inflate(read_flver(oracle.fixture_path('precision')))
+        self.assertEqual(seen, [False])
+
+    def test_a_collector_that_was_on_is_on_again_after_decoding(self):
+        self.assertTrue(self.collector_left_after(enabled=True))
+
+    def test_a_collector_that_was_off_stays_off_after_decoding(self):
+        self.assertFalse(self.collector_left_after(enabled=False))
+
+    def test_a_collector_that_was_on_is_on_again_when_decoding_fails(self):
+        flver = read_flver(oracle.fixture_path('precision'))
+        buffer = flver.vertex_buffers[0]
+        buffer.buffer_data = buffer.buffer_data[:-buffer.struct_size]
+        self.assertTrue(self.collector_left_after(enabled=True, flver=flver))
 
     def test_each_uv_member_is_its_own_set(self):
         data = oracle.load_fixture('doubled')['meshes'][0]
