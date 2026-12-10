@@ -187,6 +187,11 @@ DECODERS = {
     (_AT.VERTEX_COLOR, _DT.FLOAT4): lambda buf, o, f: struct.unpack_from('<ffff', buf, o),
     (_AT.VERTEX_COLOR, _DT.COLOR): _color_bytes,
     (_AT.VERTEX_COLOR, _DT.UBYTE4_NORM): _color_bytes,
+
+    (_AT.BITANGENT, _DT.COLOR): _byte_norm4,
+    (_AT.BITANGENT, _DT.UBYTE4): _byte_norm4,
+    (_AT.BITANGENT, _DT.UBYTE4_NORM): _byte_norm4,
+    (_AT.BITANGENT, _DT.BYTE4E): _byte_norm4,
 }
 
 # Members kept one value per vertex. When a mesh's vertex buffers hold the same
@@ -195,6 +200,7 @@ PER_VERTEX = {
     _AT.POSITION: 'positions',
     _AT.BONE_WEIGHTS: 'bone_weights',
     _AT.BONE_INDICES: 'bone_indices',
+    _AT.BITANGENT: 'bitangents',
 }
 
 # UV member types that hold two UV sets (SoulsFormats adds two UVs for each)
@@ -222,7 +228,7 @@ def decoder(member):
                          type=member.data_type.name) from None
 
 
-# Semantics read; bitangents are skipped by their size
+# Semantics read (every semantic SoulsFormats' Vertex.Read reads)
 READ = set(PER_VERTEX) | {_AT.NORMAL, _AT.UV, _AT.TANGENT, _AT.VERTEX_COLOR}
 
 # Semantics that add one set per member, as SoulsFormats' Vertex.Tangents and Vertex.Colors do
@@ -239,7 +245,7 @@ def inflate_vertex_buffer(vertex_buffer, vertices, layout, version):
         The buffer, with ``vertex_count`` vertices.
     vertices : InflatedMesh.Vertices
         The mesh's lists, made for ``vertex_count`` vertices. Position, bone
-        weights, bone indices, normal and normal W are set per vertex; each
+        weights, bone indices, bitangent, normal and normal W are set per vertex; each
         UV member adds one or two UV sets to ``uv_sets``, each tangent member
         a set to ``tangents`` and each colour member a set to ``colors``.
     layout : list of VertexBufferStructMember
