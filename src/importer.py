@@ -8,6 +8,7 @@ from .flver.decode import inflate
 from .flver.reader import read_flver
 from .scene.armature import create_armature, node_world_matrices
 from .scene.mesh import create_mesh
+from .scene.raw_values import add_header_values, add_mesh_values, add_node_values
 
 
 def import_flver(file_path, z_up=True, connect_bones=False, custom_normals=True):
@@ -36,11 +37,13 @@ def import_flver(file_path, z_up=True, connect_bones=False, custom_normals=True)
     # Create collection for this model
     collection = bpy.data.collections.new(base_name)
     bpy.context.scene.collection.children.link(collection)
+    add_header_values(collection, flver_data.header)
 
     # Create armature only if there are bones
     armature = None
     if len(flver_data.bones) > 0:
         armature = create_armature(base_name, collection, flver_data, z_up, connect_bones)
+        add_node_values(armature, flver_data.bones)
 
     # Create meshes
     node_worlds = node_world_matrices(flver_data.bones)
@@ -61,6 +64,7 @@ def import_flver(file_path, z_up=True, connect_bones=False, custom_normals=True)
         )
         # Ties the object to its FLVER mesh; names repeat when meshes share a material
         obj['flver_mesh_index'] = mesh_index
+        add_mesh_values(obj, flver_data, flver_mesh, inflated_mesh.vertices)
 
     time_end = time.perf_counter()
     print(f"FLVER import completed in {time_end - time_start:.2f}s")

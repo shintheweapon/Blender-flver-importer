@@ -45,7 +45,7 @@ def f32(values):
 
 # Every local role; 'souls_formats_project' in local_paths.json is a setting, not a file
 ROLES = ['weapon', 'body', 'bb_body', 'static', 'half4_uv', 'byte4_uv', 'nr_ushort2', 'sk_static_degenerate',
-         'mod_crash', 'many_uv']
+         'mod_crash', 'many_uv', 'dummy_parent']
 
 
 class DecodeLocalTests(unittest.TestCase):
