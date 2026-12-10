@@ -277,6 +277,95 @@ def direction_in_blender(data: dict, mesh: dict, vertex: int, xyz, option: str, 
     return map_point(option, v)
 
 
+def dummy_in_blender(data: dict, dummy: dict, option: str) -> Tuple[Vector, Optional[Matrix]]:
+    """
+    Where a dummy should sit in Blender, and how it should be turned.
+
+    The dummy's position, forward and upward are in its parent node's space (the node's world matrix
+    takes them to FLVER space). Its frame is Aqua's ``CreateWorld(position, -forward, upward)``: Z along
+    forward, Y toward upward. Carried through the option's axis map, which is a mirror, Blender's frame is
+    Z = forward, X = upward x Z, Y = Z x X, all unit length.
+
+    Parameters
+    ----------
+    data : dict
+        A loaded oracle JSON.
+    dummy : dict
+        One of its dummies.
+    option : str
+        ``"Z_UP"`` or ``"Y_UP"``.
+
+    Returns
+    -------
+    tuple
+        The location, and the 3x3 rotation, or None when the frame is degenerate (zero forward, upward
+        zero or parallel to forward, or the upward vector not used).
+    """
+    nodes = data['nodes']
+    world = node_world(nodes[dummy['parent']]) if 0 <= dummy['parent'] < len(nodes) else Matrix.Identity(4)
+    axes = axis_matrix(option)
+    location = axes @ (world @ Vector(dummy['position']))
+    forward = axes @ (world.to_3x3() @ Vector(dummy['forward']))
+    upward = axes @ (world.to_3x3() @ Vector(dummy['upward']))
+    if (not dummy['use_upward_vector'] or forward.length == 0 or upward.length == 0
+            or upward.normalized().cross(forward.normalized()).length < 1e-6):
+        return location, None
+    z = forward.normalized()
+    x = upward.cross(z).normalized()
+    return location, Matrix((x, z.cross(x), z)).transposed()
+
+
+def dummy_parent_node(data: dict, dummy: dict, to_attach: bool) -> Optional[int]:
+    """The node whose bone a dummy's empty is parented to: the attach node (when asked and set), else the parent."""
+    count = len(data['nodes'])
+    if to_attach and 0 <= dummy['attach'] < count:
+        return dummy['attach']
+    return dummy['parent'] if 0 <= dummy['parent'] < count else None
+
+
+# Armature2JSON's default export, restated: a node's axes are F @ bone @ T @ K, where F takes Blender
+# (x, y, z) to FLVER (x, z, y), T mirrors Z, and K puts bone Y on node X and bone Z on node -Z
+A2J_K = Matrix(((0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, -1.0)))
+A2J_T = Matrix(((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0)))
+
+
+def node_rotation(node: dict) -> Optional[Matrix]:
+    """
+    A node's world 3x3 made a rotation: X kept (made unit length), Y made perpendicular to X, Z = X x Y.
+    For a node that isn't sheared this is the world rotation with the scale taken out. None for a node
+    scaled to nothing, which has no axes.
+    """
+    m = node_world(node).to_3x3()
+    x = m.col[0].normalized()
+    y = (m.col[1] - x * x.dot(m.col[1])).normalized()
+    if x.length == 0 or y.length == 0:
+        return None
+    return Matrix((x, y, x.cross(y))).transposed()
+
+
+def game_bone_matrix(node: dict, option: str) -> Matrix:
+    """
+    The armature-space matrix a Game bone should have: rotation ``A @ R @ K^-1 @ T^-1`` (solved from
+    Armature2JSON's export, R = :func:`node_rotation`), head at the node's world position.
+    """
+    axes = axis_matrix(option)
+    # A node scaled to nothing has no axes: its bone takes the identity in place of R
+    rotation = node_rotation(node) or Matrix.Identity(3)
+    matrix = (axes @ rotation @ A2J_K.inverted() @ A2J_T.inverted()).to_4x4()
+    matrix.translation = axes @ node_world(node).translation
+    return matrix
+
+
+def sheared(node: dict, tolerance: float = 1e-4) -> bool:
+    """
+    Whether a node's world axes are not at right angles: its 3x3 columns, made unit length, are more than
+    ``tolerance`` from perpendicular (non-uniform scale with a rotation below it). No rotation gives such a node.
+    """
+    m = node_world(node).to_3x3()
+    cols = [m.col[k].normalized() for k in range(3)]
+    return max(abs(cols[0].dot(cols[1])), abs(cols[0].dot(cols[2])), abs(cols[1].dot(cols[2]))) > tolerance
+
+
 def uv_in_blender(uv) -> list:
     """
     An oracle UV as a test reads it back from Blender: Blender holds ``1 - v`` in float32, and the

@@ -11,7 +11,7 @@ from src.flver.decode import inflate
 from src.flver.reader import read_flver
 
 FIXTURES = ['bones', 'degenerate', 'doubled', 'facesets', 'layouts', 'nofaces', 'palette', 'palette_new', 'precision',
-            'skinned_zero', 'speedtree', 'static', 'vertex_data']
+            'skinned_zero', 'speedtree', 'static', 'vertex_data', 'dummies']
 
 
 class FixtureTests(unittest.TestCase):
@@ -42,6 +42,31 @@ class FixtureTests(unittest.TestCase):
                         if len({tuple(v) for v in values}) < 2:
                             same.append(f'{name} mesh {index} {key} set {number}')
         self.assertEqual(same, [])
+
+    def test_every_reading_has_the_raw_values(self):
+        node_keys = {'flags', 'translation', 'rotation', 'scale', 'bounding_box_min', 'bounding_box_max',
+                     'first_child', 'next_sibling', 'previous_sibling'}
+        mesh_keys = {'material_index', 'mtd', 'material_index_field', 'face_set_flags', 'layouts', 'bitangent'}
+        missing = []
+        for name in FIXTURES:
+            data = oracle.load_fixture(name)
+            missing += [f'{name}: {k}' for k in ('header', 'dummies') if k not in data]
+            missing += [f'{name} node: {k}' for n in data['nodes'] for k in node_keys - set(n)]
+            missing += [f'{name} mesh: {k}' for m in data['meshes'] for k in mesh_keys - set(m)]
+        self.assertEqual(sorted(set(missing)), [])
+
+    def test_the_dummies_fixture_holds_its_cases(self):
+        data = oracle.load_fixture('dummies')
+        dummies, nodes = data['dummies'], data['nodes']
+        moved = [oracle.node_world(nodes[d['parent']]).translation.length > 1e-3 for d in dummies]
+        self.assertIn(-1, [d['attach'] for d in dummies])
+        self.assertTrue(any(d['attach'] not in (-1, d['parent']) for d in dummies))
+        self.assertTrue(any(moved) and not all(moved))
+        ids = [d['reference_id'] for d in dummies]
+        self.assertLess(len(set(ids)), len(ids))
+        self.assertLess(min(ids), 0, 'a negative reference ID (read signed)')
+        self.assertTrue(any(oracle.sheared(n) for n in nodes))
+        self.assertTrue(any(any(l.startswith('Bitangent:') for l in b) for m in data['meshes'] for b in m['layouts']))
 
 
 class MeshIndexTests(unittest.TestCase):

@@ -12,6 +12,22 @@ A Blender addon for importing FLVER model files from FromSoftware games. This is
 - Vertex colours as colour attributes (`Color`, `Color.001` ...)
 - The file's tangents and normal W kept as point attributes: `flver_tangent` (direction) and `flver_tangent_w` per
   tangent set (`flver_tangent_1`, `flver_tangent_1_w` and so on for further sets), and `flver_normal_w`
+- Dummies (the file's marker points for hits, effects and attachments) as arrow empties named `Dummy_<reference ID>`,
+  each following its attach bone (or its parent bone)
+- Bone Orientation: **Tidy** (bones point at their children) or **Game** (each bone takes its node's own axes, as
+  [Armature2JSON](https://github.com/shintheweapon/blender_armature2json) exports them)
+- The file's own values kept as custom properties, as the file stores them (FLVER space, no axis change):
+  - on each bone: `flver_node_flags`, `flver_translation`, `flver_rotation` (Euler XZY, radians), `flver_scale`,
+    `flver_bounding_box_min`, `flver_bounding_box_max`, `flver_parent_index`, `flver_child_index`,
+    `flver_next_sibling_index`, `flver_previous_sibling_index`;
+  - on each mesh object: `flver_dynamic`, `flver_mesh_node_index`, `flver_bone_indices`, `flver_mesh_material_index`,
+    `flver_material_name`, `flver_mtd_path`, `flver_material_index`, `flver_face_set_flags` (hex text),
+    `flver_vertex_layouts`;
+  - on the model's collection, the file header: `flver_version`, `flver_big_endian`, `flver_unicode`,
+    `flver_bounding_box_min`, `flver_bounding_box_max`, `flver_unk4a`, `flver_unk4c`, `flver_unk5c`, `flver_unk5d`,
+    `flver_unk68`, `flver_default_vertex_index_size`;
+  - on each dummy: `flver_dummy_index` and every field of the dummy;
+  - the vertex Bitangent field as the point attributes `flver_bitangent` and `flver_bitangent_w`
 - Coordinate system selection (Z-up Blender / Y-up with Z mirrored)
 - Connect Child Bones option for cleaner armature display
 - Simplified Chinese (简体中文) UI translation
@@ -42,10 +58,15 @@ A Blender addon for importing FLVER model files from FromSoftware games. This is
 2. Select the coordinate system:
    - **Z-up (Blender)** - Converts to Blender's coordinate system
    - **Y-up (Z mirrored)** - Keeps Y up and negates Z, so the model is the right way round (as in glTF, facing +Z)
-3. Optionally toggle **Connect Child Bones**: connects single-child bones to their parent for a cleaner rig display (enabled by default; branching bones are unaffected)
-4. Optionally toggle **Custom Normals**: uses the file's vertex normals (enabled by default); off, Blender computes
+3. Select the **Bone Orientation**:
+   - **Tidy** (default) - each bone points at its children, a leaf follows its parent, and rolls face up
+   - **Game** - each bone takes its node's own axes, as Armature2JSON exports them (Connect Child Bones is not used)
+4. Optionally toggle **Connect Child Bones**: connects single-child bones to their parent for a cleaner rig display (enabled by default; branching bones are unaffected; Tidy only)
+5. Optionally toggle **Custom Normals**: uses the file's vertex normals (enabled by default); off, Blender computes
    smooth normals from the faces
-5. Select one or multiple `.flver` files to import
+6. Optionally toggle **Import Dummies** (enabled by default) and **Parent to Attach Bone**: each dummy follows its
+   attach bone (enabled by default); off, its parent bone
+7. Select one or multiple `.flver` files to import
 
 ## Removed Features
 
@@ -66,7 +87,14 @@ This addon has been streamlined from the original. The following features have b
   attributes `flver_uv_8`, `flver_uv_9` and so on, holding the same (u, 1 - v) as the UV maps.
 - **Custom normals** are stored by Blender in a packed form: most come back within 0.014 of the file's normals, but
   about 1 corner in 10,000 comes back further off (measured on Elden Ring, Bloodborne and mod files).
-- **The Bitangent field** of the vertex data is not imported yet.
+- **Game bone orientation:**
+  - Blender keeps a bone as a head, a tail and a roll, so a bone pointing almost straight along -Y comes back very
+    slightly turned: up to 0.0006 in its axes (about 0.03 degrees), measured on Elden Ring files.
+  - A node whose world axes are not at right angles (a rotation under a non-uniform scale, for example some cloth
+    nodes) has no exact bone; its X axis is kept exactly.
+  - A node scaled to nothing has no axes; its bone takes the armature's own.
+- **Dummy positions** are read in their parent node's space, as Elden Ring files hold them. Some mod files seem to hold
+  world positions instead; those dummies are placed as if they did not.
 
 ## Develop
 
@@ -80,6 +108,9 @@ The add-on's files are in `src/`:
   - `axes.py`: the mapping from FLVER coordinates to Blender's;
   - `armature.py`: the armature from the FLVER nodes;
   - `mesh.py`: one mesh object per FLVER mesh;
+  - `vertex_data.py`: the UV maps, colours, tangents, normal W and custom normals of a mesh;
+  - `dummies.py`: one empty per dummy;
+  - `raw_values.py`: the file's own values as custom properties;
 - `operator.py`: the import command and its File > Import entry;
 - `i18n_zh_hans.py`: the Simplified Chinese table;
 - `__init__.py`: registration.
@@ -101,7 +132,8 @@ The tests run inside Blender. They compare the add-on's import with the reading 
 `tests/oracle/` is the reference reader's program (C#, .NET 9). `tests/make_oracle.py` builds it against a
 SoulsFormatsNEXT checkout named by the `souls_formats_project` key of `tests/local_paths.json`
 (`"<path to SoulsFormatsNEXT>/SoulsFormats/SoulsFormats.csproj"`). `python tests/make_oracle.py fixtures` rewrites
-the fixtures.
+the fixtures. The Game round-trip test also needs Armature2JSON's `src` folder, named by the `armature2json_src` key
+(`"<path to Armature2JSON>/src"`); without it, that test is skipped.
 
 ### Build
 

@@ -3,7 +3,7 @@
 import bpy
 from mathutils import Matrix, Vector
 
-from .axes import convert_coordinates
+from .axes import axis_matrix, convert_coordinates
 
 # Bone length before the geometric pass sets the direction, in metres
 PLACEHOLDER_LENGTH = 0.05
@@ -42,7 +42,7 @@ def get_rotation_matrix(bone):
     )
 
 
-def create_armature(name, collection, flver_data, z_up, connect_bones=False):
+def create_armature(name, collection, flver_data, z_up, connect_bones=False, bone_orientation='TIDY'):
     """
     Create a Blender armature from FLVER bone data.
 
@@ -51,6 +51,9 @@ def create_armature(name, collection, flver_data, z_up, connect_bones=False):
         collection (Collection): Blender collection to place the armature in.
         flver_data (Flver): FLVER data containing bone information.
         z_up (bool): If True, convert to Z-up coordinate system.
+        connect_bones (bool): Connect single-child bones to their parent (Tidy only).
+        bone_orientation (str): 'TIDY' (bones point at their children) or 'GAME' (each bone takes its
+            node's own axes, as Armature2JSON exports them).
 
     Returns:
         Object: The armature object, or None if no bones.
@@ -76,12 +79,31 @@ def create_armature(name, collection, flver_data, z_up, connect_bones=False):
         if 0 <= node.parent_index < len(nodes):
             edit_bone.parent = edit_bones[node.parent_index]
         # Head at the node's world position; the tail is a placeholder along the node's
-        # rotated +Y (scale left out), reset by the geometric pass below
+        # rotated +Y (scale left out), reset by the orientation below
         head = world.translation
         tail = head + world.to_quaternion() @ Vector((0, PLACEHOLDER_LENGTH, 0))
         edit_bone.head = convert_coordinates(head[0], head[1], head[2], z_up)
         edit_bone.tail = convert_coordinates(tail[0], tail[1], tail[2], z_up)
 
+    if bone_orientation == 'GAME':
+        orient_game(edit_bones, worlds, z_up)
+    else:
+        orient_tidy(armature, connect_bones)
+
+    # Blender deletes bones shorter than about a micrometre on leaving Edit Mode
+    for edit_bone in armature.data.edit_bones:
+        if edit_bone.length < MIN_LENGTH:
+            edit_bone.tail = edit_bone.head + Vector((0, 0, PLACEHOLDER_LENGTH))
+
+    bpy.ops.object.editmode_toggle()
+    return armature
+
+
+def orient_tidy(armature, connect_bones):
+    """
+    Tidy bone orientation, in Edit Mode: each bone points at its children's average head, a leaf
+    follows its parent, every roll faces global +Z; optionally single-child bones are connected.
+    """
     # Geometric bone orientation (mirrors blender_bone_util auto bone orientation):
     # Step 1: redirect non-leaf bone tails toward average child head
     for edit_bone in armature.data.edit_bones:
@@ -121,13 +143,53 @@ def create_armature(name, collection, flver_data, z_up, connect_bones=False):
             edit_bone.tail = child.head
             child.use_connect = True
 
-    # Blender deletes bones shorter than about a micrometre on leaving Edit Mode
-    for edit_bone in armature.data.edit_bones:
-        if edit_bone.length < MIN_LENGTH:
-            edit_bone.tail = edit_bone.head + Vector((0, 0, PLACEHOLDER_LENGTH))
 
-    bpy.ops.object.editmode_toggle()
-    return armature
+# Armature2JSON's default export: a node's axes are F @ bone @ T @ K, where F takes Blender (x, y, z) to
+# FLVER (x, z, y), T = diag(1, 1, -1) mirrors Z, and K puts bone Y on node X and bone Z on node -Z
+GAME_K = Matrix(((0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, -1.0)))
+GAME_T = Matrix(((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0)))
+
+
+def game_bone_rotation(world, z_up):
+    """
+    The bone rotation that Armature2JSON exports as this node's axes.
+
+    Solving ``R = F @ B @ T @ K`` (armature at the identity) gives ``B = A @ R @ K^-1 @ T^-1``, where A is
+    the import's axis map (for Z-up the inverse of F; Y-up is the Z-up import turned by Rx(-90 degrees)).
+    R is the node's world 3x3 made a rotation: X kept, Y made perpendicular to X, Z = X x Y. A sheared
+    node (non-uniform scale with a rotation below it) has no exact rotation; its X axis is kept exactly.
+
+    Parameters
+    ----------
+    world : mathutils.Matrix
+        The node's world matrix in FLVER space.
+    z_up : bool
+        The Coordinate System option.
+
+    Returns
+    -------
+    mathutils.Matrix
+        3x3 rotation for the bone, in armature space.
+    """
+    m = world.to_3x3()
+    x = m.col[0].normalized()
+    y = (m.col[1] - x * x.dot(m.col[1])).normalized()
+    if x.length == 0 or y.length == 0:
+        rotation = Matrix.Identity(3)
+    else:
+        rotation = Matrix((x, y, x.cross(y))).transposed()
+    return axis_matrix(z_up) @ rotation @ GAME_K.inverted() @ GAME_T.inverted()
+
+
+def orient_game(edit_bones, worlds, z_up):
+    """
+    Game bone orientation, in Edit Mode: each bone takes :func:`game_bone_rotation`, keeping its head
+    and its placeholder length. Bones are not connected.
+    """
+    for edit_bone, world in zip(edit_bones, worlds):
+        frame = game_bone_rotation(world, z_up).to_4x4()
+        frame.translation = edit_bone.head.copy()
+        edit_bone.matrix = frame
 
 
 def node_world_matrices(nodes):

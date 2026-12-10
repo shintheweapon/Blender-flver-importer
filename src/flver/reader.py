@@ -74,7 +74,8 @@ class StructReader:
 
 
 def read_dummy(reader, header):
-    data = deque(reader.read_struct("fffBBBBfffHhfffh??IIII"))
+    # Signed where SoulsFormats reads them signed: ReferenceID (int16), Unk30 and Unk34 (int32)
+    data = deque(reader.read_struct("fffBBBBfffhhfffh??iiII"))
 
     position = (data.popleft(), data.popleft(), data.popleft())
 
@@ -92,14 +93,14 @@ def read_dummy(reader, header):
     color = (r, g, b, a)
 
     forward = (data.popleft(), data.popleft(), data.popleft())  # fff
-    reference_id = data.popleft()  # H
+    reference_id = data.popleft()  # h
     parent_bone_index = data.popleft()  # h
     upward = (data.popleft(), data.popleft(), data.popleft())  # fff
     attach_bone_index = data.popleft()  # h
     flag1 = data.popleft()  # ?
     use_upward_vector = data.popleft()  # ?
-    unk30 = data.popleft()  # I
-    unk34 = data.popleft()  # I
+    unk30 = data.popleft()  # i
+    unk34 = data.popleft()  # i
     assert data.popleft() == 0  # I
     assert data.popleft() == 0  # I
 
@@ -119,15 +120,15 @@ def read_dummy(reader, header):
 
 
 def read_material(reader):
-    data = deque(reader.read_struct("IIIIIIII"))
+    data = deque(reader.read_struct("IIIIIIiI"))
 
     name = reader.read_string(data.popleft())  # I
     mtd_path = reader.read_string(data.popleft())  # I
     texture_count = data.popleft()  # I
     texture_index = data.popleft()  # I
-    flags = data.popleft()  # I
+    string_bytes = data.popleft()  # I - the strings' size (SoulsFormats' CalculateNumStringBytes)
     data.popleft()  # TODO: gx offset (I)
-    unk18 = data.popleft()  # I
+    index = data.popleft()  # i - SoulsFormats' Material.Index, read as int32
     assert data.popleft() == 0  # I
 
     return flver.Material(
@@ -135,8 +136,8 @@ def read_material(reader):
         mtd_path=mtd_path,
         texture_count=texture_count,
         texture_index=texture_index,
-        flags=flags,
-        unk18=unk18,
+        string_bytes=string_bytes,
+        index=index,
     )
 
 

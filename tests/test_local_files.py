@@ -45,7 +45,7 @@ def f32(values):
 
 # Every local role; 'souls_formats_project' in local_paths.json is a setting, not a file
 ROLES = ['weapon', 'body', 'bb_body', 'static', 'half4_uv', 'byte4_uv', 'nr_ushort2', 'sk_static_degenerate',
-         'mod_crash', 'many_uv']
+         'mod_crash', 'many_uv', 'dummy_parent']
 
 
 class DecodeLocalTests(unittest.TestCase):
@@ -68,6 +68,8 @@ class DecodeLocalTests(unittest.TestCase):
                 'tangents': ([[f32(t) for t in s] for s in v.tangents], [[f32(t) for t in s] for s in expected['tangents']]),
                 'colours': ([[f32(c) for c in s] for s in v.colors], [[f32(c) for c in s] for s in expected['colors']]),
             }
+            if any(m.startswith('Bitangent:') for buffer in expected['layouts'] for m in buffer):
+                checks['bitangent'] = ([f32(b) for b in v.bitangents], [f32(b) for b in expected['bitangent']])
             if all(w is not None for w in v.bone_weights):
                 checks['bone weights'] = ([f32(w) for w in v.bone_weights], [f32(w) for w in expected['bone_weights']])
                 checks['bone indices'] = ([list(i) for i in v.bone_indices], expected['bone_indices'])

@@ -48,14 +48,16 @@ class Dummy:
 
 
 class Material:
-    def __init__(self, name, mtd_path, texture_count, texture_index, flags,
-                 unk18):
+    def __init__(self, name, mtd_path, texture_count, texture_index, string_bytes,
+                 index):
         self.name = name
         self.mtd_path = mtd_path
         self.texture_count = texture_count
         self.texture_index = texture_index
-        self.flags = flags
-        self.unk18 = unk18
+        # The size of the material's strings, as SoulsFormats' CalculateNumStringBytes gives it (not used)
+        self.string_bytes = string_bytes
+        # SoulsFormats' Material.Index: the material's index in the material list, used since Sekiro in cutscenes
+        self.index = index
 
 
 class Bone:
@@ -69,6 +71,7 @@ class Bone:
         self.child_index = child_index
         self.scale = scale
         self.next_sibling_index = next_sibling_index
+        self.previous_sibling_index = previous_sibling_index
         self.bounding_box_min = bounding_box_min
         self.unk3C = unk3C
         self.bounding_box_max = bounding_box_max
@@ -253,6 +256,8 @@ class InflatedMesh:
             # Per tangent set, per vertex (x, y, z, w); per colour set, per vertex (r, g, b, a)
             self.tangents = []
             self.colors = []
+            # Per vertex (x, y, z, w), or None where the layout has no Bitangent member
+            self.bitangents = [None] * count
 
     def __init__(self, vertex_count=0):
         self.faces = []

@@ -19,6 +19,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Each tangent set becomes two point attributes: `flver_tangent` (the direction, in Blender's space) and
   `flver_tangent_w` (W as read); further sets are `flver_tangent_1`, `flver_tangent_1_w` and so on
 - The normal W of each vertex becomes the integer point attribute `flver_normal_w`
+- Dummies become arrow empties named `Dummy_<reference ID>`, placed in their parent node's space and turned by their
+  forward and upward vectors, with the options **Import Dummies** and **Parent to Attach Bone** (both on)
+- A **Bone Orientation** option: **Tidy** (as before, the default) or **Game** (each bone takes its node's own axes,
+  as Armature2JSON exports them; Connect Child Bones is not used)
+- The file's own values are kept as custom properties on bones, mesh objects, the model's collection (the header) and
+  dummies, and the vertex Bitangent field as the attributes `flver_bitangent` and `flver_bitangent_w`
 
 ### Fixed
 - Meshes made only of degenerate triangles (a vertex repeated, as some mods use to hide a mesh) crashed Blender; such
@@ -51,6 +57,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   still import
 - An import called from a script with only `filepath` set imports that file
 - A SpeedTree FLVER is refused with a message naming the file, instead of an error trace
+- Dummy reference IDs, Unk30 and Unk34 are read signed, as SoulsFormats reads them
 - Simplified Chinese UI: the Coordinate System option shows the add-on's 坐标系 instead of Blender's own 坐标系统
 
 ### Changed

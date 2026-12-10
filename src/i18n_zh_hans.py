@@ -20,13 +20,27 @@ _TEXTS = {
     "Y-up (Z mirrored)": "Y轴朝上（Z 轴镜像）",
     "Y up, with Z negated so the model is the right way round, as in glTF (faces +Z)":
         "Y 轴朝上，并将 Z 取反，使模型方向正确，与 glTF 相同（面向 +Z）",
+    "Bone Orientation": "骨骼朝向",
+    "How each bone is turned": "每根骨骼的朝向方式",
+    "Tidy": "整理",
+    "Each bone points at its children; a leaf follows its parent; rolls face up (+Z)":
+        "每根骨骼指向其子骨骼；末端骨骼沿父骨骼方向；扭转朝上（+Z）",
+    "Game": "原版",
+    "Each bone takes its node's own axes, as Armature2JSON exports them; Connect Child Bones is not used":
+        "每根骨骼使用其节点自身的轴向，与 Armature2JSON 导出时相同；不使用“连接子骨骼”",
     "Connect Child Bones": "连接子骨骼",
     ("Connect single-child bones to their parent (sets use_connect). "
-     "Branching bones are unaffected."):
-        "将单子骨骼连接到父骨骼（设置 use_connect）。分支骨骼不受影响。",
+     "Branching bones are unaffected. Tidy only"):
+        "将单子骨骼连接到父骨骼（设置 use_connect）。分支骨骼不受影响。仅限整理",
     "Custom Normals": "自定义法向",
     "Use the file's vertex normals. Off: Blender computes smooth normals from the faces":
         "使用文件中的顶点法向。关闭时由 Blender 根据面计算平滑法向",
+    "Import Dummies": "导入 Dummy",
+    "Make an empty for each dummy point (FLVER markers for hits, effects and attachments)":
+        "为每个 Dummy 点创建空物体（FLVER 中用于命中、特效和挂载的标记点）",
+    "Parent to Attach Bone": "Dummy 父级设为挂载骨骼",
+    "Each dummy follows its attach bone; off, its parent bone":
+        "每个 Dummy 跟随其挂载骨骼；关闭时跟随其父骨骼",
 }
 
 # Report texts (messages.py); reports are looked up under the default context

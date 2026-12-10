@@ -1,5 +1,6 @@
 // The synthetic test FLVERs. They hold no game data: every value is made up here.
 
+using System.Drawing;
 using System.Numerics;
 using SoulsFormats;
 using LT = SoulsFormats.FLVER.LayoutType;
@@ -23,6 +24,7 @@ static class Fixtures
         yield return ("speedtree", SpeedTree());
         yield return ("precision", Precision());
         yield return ("vertex_data", VertexData());
+        yield return ("dummies", Dummies());
     }
 
     // --- building blocks ---
@@ -68,7 +70,8 @@ static class Fixtures
             var t = Vector3.Normalize(new Vector3(-MathF.Sin(b), 0.3f * s - 0.2f, MathF.Cos(b)));
             v.Tangents.Add(new Vector4(t, (i + s) % 2 == 0 ? 1 : -1));
         }
-        v.Bitangent = new Vector4(0, 0, 1, 1);
+        // Different per vertex; W alternates -1 and +1
+        v.Bitangent = new Vector4(Vector3.Normalize(new Vector3(MathF.Sin(a), 0.4f, -MathF.Cos(a))), i % 2 == 0 ? -1 : 1);
         // Colour sets 0 and 1, in steps of 1/255 so the byte types keep them exactly; R, G, B and A all differ
         for (int s = 0; s < 2; s++)
             v.Colors.Add(new FLVER.VertexColor((byte)(255 - 17 * i), (byte)(16 * i + 40 * s), (byte)(200 - 9 * i),
@@ -224,6 +227,11 @@ static class Fixtures
         var f = New(version: 0x20010);
         var m = Mesh(f, 4, new List<int> { 0, 1, 2, 2, 1, 3 }, true, Layout(f, Basic));
         m.BoneIndices.AddRange(new[] { 3, 1 });
+        // A dummy whose colour bytes all differ: version 0x20010 stores them B, G, R, A, later versions A, R, G, B
+        f.Dummies.Add(new FLVER.Dummy { Position = new Vector3(0.1f, 0.2f, 0.3f), Forward = new Vector3(0, 0, 1),
+                                        Upward = new Vector3(0, 1, 0), ReferenceID = 5, ParentBoneIndex = 0,
+                                        AttachBoneIndex = 1, UseUpwardVector = true,
+                                        Color = Color.FromArgb(40, 10, 20, 30) });
         for (int i = 0; i < 4; i++)
         {
             m.Vertices[i].BoneIndices[0] = i % 2; m.Vertices[i].BoneIndices[1] = 0;
@@ -270,6 +278,63 @@ static class Fixtures
                            (LT.UByte4, LS.BoneIndices), (LT.UByte4Norm, LS.BoneWeights));
         var m = Mesh(f, 9, new List<int> { 0, 1, 2, 3, 4, 5, 6, 7, 8 }, false, rigid);
         for (int i = 0; i < 9; i++) { m.Vertices[i].NormalW = i / 3; m.Vertices[i].BoneWeights[0] = 0; m.Vertices[i].BoneWeights[1] = 0; }
+        return f;
+    }
+
+    // Dummies and node values: rotated, scaled, flagged and sheared nodes; dummies whose parent is moved or at the
+    // origin, with and without an attach node, repeated reference IDs, a degenerate one; a mesh with a Bitangent
+    static FLVER2 Dummies()
+    {
+        var f = New(nodes: 0);
+        // Header values that differ from each other and from zero
+        f.Header.BoundingBoxMin = new Vector3(-1.5f, -0.25f, -2);
+        f.Header.BoundingBoxMax = new Vector3(1.5f, 2.75f, 0.5f);
+        f.Header.Unk4A = true;
+        f.Header.Unk4C = 6;
+        f.Header.Unk5C = 3;
+        f.Header.Unk5D = 2;
+        f.Header.Unk68 = 4;
+        var flags = new[] { 8, 10, 12, 8, 1, 8 };
+        f.Nodes.Add(new FLVER.Node { Name = "root", Translation = new Vector3(0, 1, 0), Rotation = new Vector3(0.3f, 0.2f, 0.1f),
+                                     FirstChildIndex = 1 });
+        f.Nodes.Add(new FLVER.Node { Name = "scaled", ParentIndex = 0, Translation = new Vector3(0.5f, 0, 0),
+                                     Rotation = new Vector3(0, 0.7f, 0), Scale = new Vector3(2, 1, 1), FirstChildIndex = 2 });
+        // A rotated child of a node with non-uniform scale: its world axes are not at right angles (sheared)
+        f.Nodes.Add(new FLVER.Node { Name = "sheared", ParentIndex = 1, Translation = new Vector3(0, 0.25f, 0),
+                                     Rotation = new Vector3(0, 0, 0.6f) });
+        f.Nodes.Add(new FLVER.Node { Name = "tip", ParentIndex = 2, Translation = new Vector3(0.125f, 0, 0) });
+        // Switched off, unparented, at the origin
+        f.Nodes.Add(new FLVER.Node { Name = "off" });
+        // Scaled to nothing (vanilla ER has 388 such nodes): no rotation gives its axes
+        f.Nodes.Add(new FLVER.Node { Name = "collapsed", ParentIndex = 0, Translation = new Vector3(0, 0.5f, 0),
+                                     Scale = new Vector3(0, 0, 0) });
+        f.Nodes[1].NextSiblingIndex = -1; f.Nodes[2].PreviousSiblingIndex = -1;
+        for (int i = 0; i < flags.Length; i++)
+        {
+            f.Nodes[i].Flags = (FLVER.Node.NodeFlags)flags[i];
+            f.Nodes[i].BoundingBoxMin = new Vector3(-0.1f * i, -0.2f, -0.3f);
+            f.Nodes[i].BoundingBoxMax = new Vector3(0.1f * i, 0.2f, 0.3f);
+        }
+        FLVER.Dummy D(int refId, int parent, int attach, Vector3 position, Vector3 forward, Vector3 upward) =>
+            new FLVER.Dummy { ReferenceID = (short)refId, ParentBoneIndex = (short)parent, AttachBoneIndex = (short)attach,
+                              Position = position, Forward = forward, Upward = upward, UseUpwardVector = true };
+        var dummies = new[]
+        {
+            D(100, 1, 3, new Vector3(0.1f, 0.2f, 0.3f), new Vector3(0, 0, 1), new Vector3(0, 1, 0)),
+            D(100, 0, -1, new Vector3(-0.2f, 0.1f, 0), new Vector3(1, 0, 0), new Vector3(0, 1, 0.2f)),
+            D(220, 2, 1, new Vector3(0, 0.05f, 0.1f), new Vector3(0.3f, 0.4f, 0.5f), new Vector3(0, 1, 0)),
+            // Degenerate: forward parallel to upward
+            D(300, 0, 0, new Vector3(0, 0, 0.2f), new Vector3(0, 1, 0), new Vector3(0, 2, 0)),
+            // Its parent sits at the origin
+            D(-12, 4, 2, new Vector3(0.3f, 0, 0), new Vector3(0, 0, -1), new Vector3(1, 1, 0)),
+        };
+        dummies[0].Color = Color.FromArgb(40, 10, 20, 30);
+        dummies[0].Flag1 = true;
+        dummies[0].Unk30 = 7;
+        dummies[0].Unk34 = 9;
+        f.Dummies.AddRange(dummies);
+        var withBitangent = new List<(LT, LS)>(Basic) { (LT.UByte4, LS.Bitangent) };
+        Mesh(f, 4, new List<int> { 0, 1, 2, 2, 1, 3 }, true, Layout(f, withBitangent.ToArray()));
         return f;
     }
 
