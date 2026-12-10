@@ -1,6 +1,6 @@
 # Turns the parsed FLVER structures into per-mesh face and vertex lists
 
-import struct
+import numpy as np
 
 from .. import messages
 from .errors import FlverError
@@ -54,106 +54,124 @@ _DT = VertexBufferStructMember.DataType
 
 
 # --- Member decoders, after SoulsFormats' FLVER.Vertex.Read -----------------
-# Each takes (buffer, offset, uv_factor) and returns the member's value.
+# Each takes (raw, uv_factor): raw holds the member's bytes, one row per vertex
+# (uint8, count x member size). It returns one row of values per vertex, in
+# float64 or int64, with the arithmetic SoulsFormats uses, step for step; a
+# normal decoder returns (XYZ rows, list of W). Integers divide as Python's
+# int / float does: the int widened to a double, then one division.
 
-def _ints(fmt):
-    return lambda buf, o, f: tuple(struct.unpack_from('<' + fmt, buf, o))
+def _f64(values):
+    """The values widened to float64 (exact for float32 and small integers)."""
+    return values.astype(np.float64)
 
 
-def _byte_norm(b):
+def _f32(values):
+    """Each value rounded to the nearest float32, then widened back to float64."""
+    return values.astype(np.float32).astype(np.float64)
+
+
+def _ints(dtype, n):
+    """The first ``n`` values of type ``dtype`` (little-endian), as int64."""
+    return lambda raw, f: raw.view(dtype)[:, :n].astype(np.int64)
+
+
+def _floats(n):
+    """The first ``n`` float32 values, widened."""
+    return lambda raw, f: _f64(raw.view('<f4')[:, :n])
+
+
+def _byte_norm(raw):
     """SoulsFormats' ReadByteNorm: (byte - 127) / 127."""
-    return (b - 127) / 127.0
+    return _f64(raw.astype(np.int64) - 127) / 127.0
 
 
-def _normal_from_bytes(buf, o, f):
+def _indices_ushort2(raw, f):
+    """Two unsigned shorts, then two zeros."""
+    pairs = raw.view('<u2').astype(np.int64)
+    return np.hstack([pairs, np.zeros((len(pairs), 2), dtype=np.int64)])
+
+
+def _normal_from_bytes(raw, f):
     """XYZ as ReadByteNorm, then W as a byte (Color, UByte4, UByte4Norm, Byte4E normals)."""
-    x, y, z, w = struct.unpack_from('<BBBB', buf, o)
-    return (_byte_norm(x), _byte_norm(y), _byte_norm(z)), w
+    return _byte_norm(raw[:, :3]), raw[:, 3].astype(np.int64).tolist()
 
 
-def _normal_byte4(buf, o, f):
+def _normal_byte4(raw, f):
     """W as a byte first, then Z, Y, X as signed bytes / 127 (Byte4 normals)."""
-    w, z, y, x = struct.unpack_from('<Bbbb', buf, o)
-    return (x / 127.0, y / 127.0, z / 127.0), w
+    signed = raw.view('i1')
+    return _f64(signed[:, [3, 2, 1]]) / 127.0, raw[:, 0].astype(np.int64).tolist()
 
 
-def _normal_short4_norm(buf, o, f):
-    x, y, z, w = struct.unpack_from('<hhhh', buf, o)
-    return (x / 32767.0, y / 32767.0, z / 32767.0), w
+def _normal_short4_norm(raw, f):
+    shorts = raw.view('<i2')
+    return _f64(shorts[:, :3]) / 32767.0, shorts[:, 3].astype(np.int64).tolist()
 
 
-def _normal_half4(buf, o, f):
+def _normal_half4(raw, f):
     """SoulsFormats' ReadUShortNormXYZ: (ushort - 32767) / 32767, then W as an int16."""
-    x, y, z = struct.unpack_from('<HHH', buf, o)
-    w, = struct.unpack_from('<h', buf, o + 6)
-    return ((x - 32767) / 32767.0, (y - 32767) / 32767.0, (z - 32767) / 32767.0), w
+    xyz = _f64(raw.view('<u2')[:, :3].astype(np.int64) - 32767) / 32767.0
+    return xyz, raw.view('<i2')[:, 3].astype(np.int64).tolist()
 
 
-def _f32(x):
-    """The nearest float32 value."""
-    return struct.unpack('<f', struct.pack('<f', x))[0]
-
-
-def _normal_ushort4(buf, o, f):
+def _normal_ushort4(raw, f):
     """SoulsFormats' ReadShortNormXYZAC6: int16 / 127 - 1 in float32 steps, then W as an int16."""
-    x, y, z, w = struct.unpack_from('<hhhh', buf, o)
-    return tuple(_f32(_f32(c / 127.0) - 1.0) for c in (x, y, z)), w
+    shorts = raw.view('<i2')
+    xyz = _f32(_f32(_f64(shorts[:, :3]) / 127.0) - 1.0)
+    return xyz, shorts[:, 3].astype(np.int64).tolist()
 
 
-def _normal_float4(buf, o, f):
-    x, y, z, w = struct.unpack_from('<ffff', buf, o)
-    return (x, y, z), int(w)
+def _normal_float3(raw, f):
+    xyz = _f64(raw.view('<f4')[:, :3])
+    return xyz, [0] * len(xyz)
 
 
-def _weights_short4(buf, o, f):
+def _normal_float4(raw, f):
+    """XYZ, then W truncated by Python's int(), which raises on NaN and infinity as SoulsFormats' cast can't."""
+    floats = _f64(raw.view('<f4'))
+    return floats[:, :3], [int(w) for w in floats[:, 3].tolist()]
+
+
+def _weights_short4(raw, f):
     """Unsigned shorts with the top bit flipped, / 65535."""
-    return tuple(((v - 0x8000) if v >= 0x8000 else (v + 0x8000)) / 65535.0
-                 for v in struct.unpack_from('<HHHH', buf, o))
+    return _f64(raw.view('<u2').astype(np.int64) ^ 0x8000) / 65535.0
 
 
-def _uv_int16_pair(buf, o, f):
-    """Two int16 / uv_factor: SoulsFormats reads Color, UByte4, Byte4, Short2 and Half2 UVs this way."""
-    u, v = struct.unpack_from('<hh', buf, o)
-    return (u / f, v / f)
+def _divided(dtype, n, divisor):
+    """The first ``n`` values of type ``dtype``, each / ``divisor``."""
+    return lambda raw, f: _f64(raw.view(dtype)[:, :n]) / divisor
 
 
-def _uv_int16_two_pairs(buf, o, f):
-    a, b, c, d = struct.unpack_from('<hhhh', buf, o)
-    return (a / f, b / f, c / f, d / f)
+def _uv_int16(n):
+    """``n`` int16 / uv_factor: SoulsFormats reads Color, UByte4, Byte4, Short2, Half2, Short4 and Half4 UVs this way."""
+    return lambda raw, f: _f64(raw.view('<i2')[:, :n]) / f
 
 
-def _byte_norm4(buf, o, f):
+def _byte_norm4(raw, f):
     """SoulsFormats' ReadByteNormXYZW: (byte - 127) / 127 for each of X, Y, Z, W."""
-    return tuple(_byte_norm(b) for b in struct.unpack_from('<BBBB', buf, o))
+    return _byte_norm(raw)
 
 
-def _tangent_sbyte4(buf, o, f):
+def _tangent_sbyte4(raw, f):
     """SoulsFormats' ReadSByteNormWZYX: signed bytes / 127, stored W, Z, Y, X."""
-    w, z, y, x = struct.unpack_from('<bbbb', buf, o)
-    return (x / 127.0, y / 127.0, z / 127.0, w / 127.0)
-
-
-def _color_bytes(buf, o, f):
-    """SoulsFormats' ReadByteRGBA: R, G, B, A bytes / 255."""
-    return tuple(b / 255.0 for b in struct.unpack_from('<BBBB', buf, o))
+    return _f64(raw.view('i1')[:, [3, 2, 1, 0]]) / 127.0
 
 
 DECODERS = {
-    (_AT.POSITION, _DT.FLOAT3): lambda buf, o, f: struct.unpack_from('<fff', buf, o),
-    (_AT.POSITION, _DT.FLOAT4): lambda buf, o, f: struct.unpack_from('<fff', buf, o),
+    (_AT.POSITION, _DT.FLOAT3): _floats(3),
+    (_AT.POSITION, _DT.FLOAT4): _floats(3),
 
-    (_AT.BONE_WEIGHTS, _DT.COLOR): lambda buf, o, f: tuple(b / 127.0 for b in struct.unpack_from('<bbbb', buf, o)),
-    (_AT.BONE_WEIGHTS, _DT.UBYTE4_NORM): lambda buf, o, f: tuple(b / 255.0 for b in struct.unpack_from('<BBBB', buf, o)),
+    (_AT.BONE_WEIGHTS, _DT.COLOR): _divided('i1', 4, 127.0),
+    (_AT.BONE_WEIGHTS, _DT.UBYTE4_NORM): _divided('u1', 4, 255.0),
     (_AT.BONE_WEIGHTS, _DT.SHORT4): _weights_short4,
-    (_AT.BONE_WEIGHTS, _DT.SHORT4_NORM): lambda buf, o, f: tuple(s / 32767.0 for s in struct.unpack_from('<hhhh', buf, o)),
+    (_AT.BONE_WEIGHTS, _DT.SHORT4_NORM): _divided('<i2', 4, 32767.0),
 
-    (_AT.BONE_INDICES, _DT.UBYTE4): _ints('BBBB'),
-    (_AT.BONE_INDICES, _DT.USHORT2): lambda buf, o, f: struct.unpack_from('<HH', buf, o) + (0, 0),
-    (_AT.BONE_INDICES, _DT.USHORT4): _ints('HHHH'),
-    (_AT.BONE_INDICES, _DT.BYTE4E): _ints('BBBB'),
-    (_AT.BONE_INDICES, _DT.BYTE4): _ints('BBBB'),
+    (_AT.BONE_INDICES, _DT.UBYTE4): _ints('u1', 4),
+    (_AT.BONE_INDICES, _DT.USHORT2): _indices_ushort2,
+    (_AT.BONE_INDICES, _DT.USHORT4): _ints('<u2', 4),
+    (_AT.BONE_INDICES, _DT.BYTE4E): _ints('u1', 4),
+    (_AT.BONE_INDICES, _DT.BYTE4): _ints('u1', 4),
 
-    (_AT.NORMAL, _DT.FLOAT3): lambda buf, o, f: (struct.unpack_from('<fff', buf, o), 0),
+    (_AT.NORMAL, _DT.FLOAT3): _normal_float3,
     (_AT.NORMAL, _DT.FLOAT4): _normal_float4,
     (_AT.NORMAL, _DT.COLOR): _normal_from_bytes,
     (_AT.NORMAL, _DT.UBYTE4): _normal_from_bytes,
@@ -164,29 +182,29 @@ DECODERS = {
     (_AT.NORMAL, _DT.HALF4): _normal_half4,
     (_AT.NORMAL, _DT.USHORT4): _normal_ushort4,
 
-    (_AT.UV, _DT.FLOAT2): lambda buf, o, f: struct.unpack_from('<ff', buf, o),
-    (_AT.UV, _DT.FLOAT3): lambda buf, o, f: struct.unpack_from('<ff', buf, o),
-    (_AT.UV, _DT.FLOAT4): lambda buf, o, f: struct.unpack_from('<ffff', buf, o),
-    (_AT.UV, _DT.COLOR): _uv_int16_pair,
-    (_AT.UV, _DT.UBYTE4): _uv_int16_pair,
-    (_AT.UV, _DT.BYTE4): _uv_int16_pair,
-    (_AT.UV, _DT.UBYTE4_NORM): lambda buf, o, f: tuple(b / 255.0 for b in struct.unpack_from('<BBBB', buf, o)),
-    (_AT.UV, _DT.SHORT2): _uv_int16_pair,
-    (_AT.UV, _DT.HALF2): _uv_int16_pair,
-    (_AT.UV, _DT.SHORT4): _uv_int16_two_pairs,
-    (_AT.UV, _DT.HALF4): _uv_int16_two_pairs,
+    (_AT.UV, _DT.FLOAT2): _floats(2),
+    (_AT.UV, _DT.FLOAT3): _floats(2),
+    (_AT.UV, _DT.FLOAT4): _floats(4),
+    (_AT.UV, _DT.COLOR): _uv_int16(2),
+    (_AT.UV, _DT.UBYTE4): _uv_int16(2),
+    (_AT.UV, _DT.BYTE4): _uv_int16(2),
+    (_AT.UV, _DT.UBYTE4_NORM): _divided('u1', 4, 255.0),
+    (_AT.UV, _DT.SHORT2): _uv_int16(2),
+    (_AT.UV, _DT.HALF2): _uv_int16(2),
+    (_AT.UV, _DT.SHORT4): _uv_int16(4),
+    (_AT.UV, _DT.HALF4): _uv_int16(4),
 
-    (_AT.TANGENT, _DT.FLOAT4): lambda buf, o, f: struct.unpack_from('<ffff', buf, o),
+    (_AT.TANGENT, _DT.FLOAT4): _floats(4),
     (_AT.TANGENT, _DT.COLOR): _byte_norm4,
     (_AT.TANGENT, _DT.UBYTE4): _byte_norm4,
     (_AT.TANGENT, _DT.UBYTE4_NORM): _byte_norm4,
     (_AT.TANGENT, _DT.BYTE4E): _byte_norm4,
     (_AT.TANGENT, _DT.BYTE4_NORM): _tangent_sbyte4,
-    (_AT.TANGENT, _DT.SHORT4_NORM): lambda buf, o, f: tuple(s / 32767.0 for s in struct.unpack_from('<hhhh', buf, o)),
+    (_AT.TANGENT, _DT.SHORT4_NORM): _divided('<i2', 4, 32767.0),
 
-    (_AT.VERTEX_COLOR, _DT.FLOAT4): lambda buf, o, f: struct.unpack_from('<ffff', buf, o),
-    (_AT.VERTEX_COLOR, _DT.COLOR): _color_bytes,
-    (_AT.VERTEX_COLOR, _DT.UBYTE4_NORM): _color_bytes,
+    (_AT.VERTEX_COLOR, _DT.FLOAT4): _floats(4),
+    (_AT.VERTEX_COLOR, _DT.COLOR): _divided('u1', 4, 255.0),
+    (_AT.VERTEX_COLOR, _DT.UBYTE4_NORM): _divided('u1', 4, 255.0),
 
     (_AT.BITANGENT, _DT.COLOR): _byte_norm4,
     (_AT.BITANGENT, _DT.UBYTE4): _byte_norm4,
@@ -290,26 +308,53 @@ def inflate_vertex_buffer(vertex_buffer, vertices, layout, version):
     check_members_fit(vertex_buffer, layout)
     assert len(vertex_buffer.buffer_data) % vertex_buffer.struct_size == 0
 
-    count = vertex_buffer.vertex_count
-    stride = vertex_buffer.struct_size
-    buf = vertex_buffer.buffer_data
     factor = uv_factor(version)
     for member in layout:
         if member.attribute_type not in READ:
             continue
         decode = decoder(member)
-        values = [decode(buf, i * stride + member.struct_offset, factor) for i in range(count)]
+        values = decode(member_bytes(vertex_buffer, member), factor)
         if member.attribute_type in PER_VERTEX:
-            getattr(vertices, PER_VERTEX[member.attribute_type])[:] = [tuple(v) for v in values]
+            getattr(vertices, PER_VERTEX[member.attribute_type])[:] = rows(values)
         elif member.attribute_type == _AT.NORMAL:
-            vertices.normals[:] = [tuple(n) for n, w in values]
-            vertices.normal_w[:] = [w for n, w in values]
+            normals, normal_w = values
+            vertices.normals[:] = rows(normals)
+            vertices.normal_w[:] = normal_w
         elif member.attribute_type in SETS:
-            getattr(vertices, SETS[member.attribute_type]).append([tuple(v) for v in values])
+            getattr(vertices, SETS[member.attribute_type]).append(rows(values))
         else:
-            vertices.uv_sets.append([tuple(v[0:2]) for v in values])
+            vertices.uv_sets.append(rows(values[:, 0:2]))
             if member.data_type in TWO_UV_SETS:
-                vertices.uv_sets.append([tuple(v[2:4]) for v in values])
+                vertices.uv_sets.append(rows(values[:, 2:4]))
+
+
+def member_bytes(vertex_buffer, member):
+    """
+    One member's bytes for every vertex of a buffer.
+
+    Parameters
+    ----------
+    vertex_buffer : VertexBuffer
+        The buffer; :func:`check_members_fit` has checked that the member
+        ends inside it for every vertex.
+    member : VertexBufferStructMember
+        The member.
+
+    Returns
+    -------
+    numpy.ndarray
+        uint8, one row of the member's ``size()`` bytes per vertex, a copy.
+    """
+    data = np.frombuffer(vertex_buffer.buffer_data, dtype=np.uint8)
+    view = np.lib.stride_tricks.as_strided(
+        data[member.struct_offset:], shape=(vertex_buffer.vertex_count, member.size()),
+        strides=(vertex_buffer.struct_size, 1), writeable=False)
+    return np.ascontiguousarray(view)
+
+
+def rows(values):
+    """Per vertex, a tuple of Python floats or ints, as the vertex lists hold them."""
+    return list(map(tuple, values.tolist()))
 
 
 # For every mesh, combine all index buffers into a single index buffer and
