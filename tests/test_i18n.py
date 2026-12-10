@@ -19,7 +19,8 @@ def property_texts():
     """Every text the operator's options show: names, descriptions and enum items."""
     props = bpy.ops.import_scene.flver.get_rna_type().properties
     texts = []
-    for key in ('coordinate_system', 'connect_bones', 'custom_normals', 'import_dummies', 'parent_to_attach'):
+    for key in ('coordinate_system', 'bone_orientation', 'connect_bones', 'custom_normals', 'import_dummies',
+                'parent_to_attach'):
         prop = props[key]
         texts += [prop.name, prop.description]
         if prop.type == 'ENUM':
@@ -97,9 +98,13 @@ class ChineseInterfaceTests(unittest.TestCase):
             "Custom Normals": "自定义法向",
             "Import Dummies": "导入 Dummy",
             "Parent to Attach Bone": "Dummy 父级设为挂载骨骼",
+            "Bone Orientation": "骨骼朝向",
+            "Tidy": "整理",
+            "Game": "原版",
         }
         shown = {}
-        for key in ('coordinate_system', 'connect_bones', 'custom_normals', 'import_dummies', 'parent_to_attach'):
+        for key in ('coordinate_system', 'bone_orientation', 'connect_bones', 'custom_normals', 'import_dummies',
+                'parent_to_attach'):
             prop = props[key]
             shown[prop.name] = tr.pgettext_iface(prop.name, prop.translation_context)
             if prop.type == 'ENUM':

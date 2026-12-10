@@ -44,6 +44,22 @@ def local_path(key: str) -> Optional[str]:
     return path if path and os.path.isfile(path) else None
 
 
+def local_folder(key: str) -> Optional[str]:
+    """
+    Look up a local folder setting in ``tests/local_paths.json``, for example ``"armature2json_src"``.
+
+    Returns
+    -------
+    str or None
+        The folder, or None when the JSON file, the key or the folder is missing, so the test can skip.
+    """
+    if not os.path.isfile(LOCAL_PATHS):
+        return None
+    with open(LOCAL_PATHS, encoding='utf-8') as fp:
+        path = json.load(fp).get(key)
+    return path if path and os.path.isdir(path) else None
+
+
 def import_in_child_blender(path: str, timeout: float = 300) -> subprocess.CompletedProcess:
     """
     Import a FLVER in a separate background Blender, so a crash cannot end the test run.

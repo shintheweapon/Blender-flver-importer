@@ -42,11 +42,23 @@ class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
         default='Z_UP',
     )
 
+    bone_orientation: EnumProperty(
+        name="Bone Orientation",
+        translation_context=CONTEXT,
+        description="How each bone is turned",
+        items=[
+            ('TIDY', "Tidy", "Each bone points at its children; a leaf follows its parent; rolls face up (+Z)"),
+            ('GAME', "Game",
+             "Each bone takes its node's own axes, as Armature2JSON exports them; Connect Child Bones is not used"),
+        ],
+        default='TIDY',
+    )
+
     connect_bones: BoolProperty(
         name="Connect Child Bones",
         translation_context=CONTEXT,
         description="Connect single-child bones to their parent (sets use_connect). "
-                    "Branching bones are unaffected.",
+                    "Branching bones are unaffected. Tidy only",
         default=True,
     )
 
@@ -80,6 +92,7 @@ class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
         for file_path in self.file_paths():
             try:
                 import_flver(file_path, z_up=z_up, connect_bones=connect_bones,
+                             bone_orientation=self.bone_orientation,
                              custom_normals=self.custom_normals, import_dummies=self.import_dummies,
                              parent_to_attach=self.parent_to_attach)
             except FlverError as error:

@@ -294,7 +294,7 @@ static class Fixtures
         f.Header.Unk5C = 3;
         f.Header.Unk5D = 2;
         f.Header.Unk68 = 4;
-        var flags = new[] { 8, 10, 12, 8, 1 };
+        var flags = new[] { 8, 10, 12, 8, 1, 8 };
         f.Nodes.Add(new FLVER.Node { Name = "root", Translation = new Vector3(0, 1, 0), Rotation = new Vector3(0.3f, 0.2f, 0.1f),
                                      FirstChildIndex = 1 });
         f.Nodes.Add(new FLVER.Node { Name = "scaled", ParentIndex = 0, Translation = new Vector3(0.5f, 0, 0),
@@ -305,6 +305,9 @@ static class Fixtures
         f.Nodes.Add(new FLVER.Node { Name = "tip", ParentIndex = 2, Translation = new Vector3(0.125f, 0, 0) });
         // Switched off, unparented, at the origin
         f.Nodes.Add(new FLVER.Node { Name = "off" });
+        // Scaled to nothing (vanilla ER has 388 such nodes): no rotation gives its axes
+        f.Nodes.Add(new FLVER.Node { Name = "collapsed", ParentIndex = 0, Translation = new Vector3(0, 0.5f, 0),
+                                     Scale = new Vector3(0, 0, 0) });
         f.Nodes[1].NextSiblingIndex = -1; f.Nodes[2].PreviousSiblingIndex = -1;
         for (int i = 0; i < flags.Length; i++)
         {

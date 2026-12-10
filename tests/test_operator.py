@@ -53,6 +53,11 @@ class OptionTests(unittest.TestCase):
         self.assertEqual(items, ['Z_UP', 'Y_UP'])
         self.assertEqual(self.props['coordinate_system'].default, 'Z_UP')
 
+    def test_tidy_is_the_first_bone_orientation_and_the_default(self):
+        items = [item.identifier for item in self.props['bone_orientation'].enum_items]
+        self.assertEqual(items, ['TIDY', 'GAME'])
+        self.assertEqual(self.props['bone_orientation'].default, 'TIDY')
+
     def test_connect_child_bones_is_on_by_default(self):
         # The README: "enabled by default"
         self.assertTrue(self.props['connect_bones'].default)

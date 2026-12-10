@@ -13,7 +13,7 @@ from .scene.raw_values import add_header_values, add_mesh_values, add_node_value
 
 
 def import_flver(file_path, z_up=True, connect_bones=False, custom_normals=True, import_dummies=True,
-                 parent_to_attach=True):
+                 parent_to_attach=True, bone_orientation='TIDY'):
     """
     Import a FLVER file into Blender.
 
@@ -21,7 +21,8 @@ def import_flver(file_path, z_up=True, connect_bones=False, custom_normals=True,
         file_path (Path): Path to the .flver file.
         z_up (bool): If True, convert to Blender's Z-up coordinate system.
                      If False, keep Y up and negate Z (a mirror, as in glTF).
-        connect_bones (bool): Connect single-child bones to their parent.
+        connect_bones (bool): Connect single-child bones to their parent (Tidy only).
+        bone_orientation (str): 'TIDY' or 'GAME' (each bone takes its node's own axes).
         custom_normals (bool): If True, the file's normals become custom normals;
                      if False, Blender computes the normals from the faces.
         import_dummies (bool): Make an empty for each dummy.
@@ -46,7 +47,7 @@ def import_flver(file_path, z_up=True, connect_bones=False, custom_normals=True,
     # Create armature only if there are bones
     armature = None
     if len(flver_data.bones) > 0:
-        armature = create_armature(base_name, collection, flver_data, z_up, connect_bones)
+        armature = create_armature(base_name, collection, flver_data, z_up, connect_bones, bone_orientation)
         add_node_values(armature, flver_data.bones)
 
     # Create meshes

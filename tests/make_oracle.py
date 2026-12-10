@@ -20,6 +20,8 @@ ORACLE_DIR = os.path.join(TESTS_DIR, 'oracle')
 EXE = os.path.join(ORACLE_DIR, 'bin', 'Release', 'net9.0', 'flveroracle.exe')
 LOCAL_PATHS = os.path.join(TESTS_DIR, 'local_paths.json')
 SETTINGS_KEY = 'souls_formats_project'
+# Keys of local_paths.json that are settings, not FLVER files to read
+SETTINGS_KEYS = {SETTINGS_KEY, 'armature2json_src'}
 
 
 def local_paths() -> dict:
@@ -77,7 +79,7 @@ def main() -> int:
     out_dir = os.path.join(TESTS_DIR, 'local_oracle')
     os.makedirs(out_dir, exist_ok=True)
     for role, path in paths.items():
-        if role == SETTINGS_KEY:
+        if role in SETTINGS_KEYS:
             continue
         run('dump', path, os.path.join(out_dir, role + '.json'))
         print(f'wrote {role}')

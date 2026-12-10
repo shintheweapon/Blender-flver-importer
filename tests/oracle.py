@@ -323,6 +323,39 @@ def dummy_parent_node(data: dict, dummy: dict, to_attach: bool) -> Optional[int]
     return dummy['parent'] if 0 <= dummy['parent'] < count else None
 
 
+# Armature2JSON's default export, restated: a node's axes are F @ bone @ T @ K, where F takes Blender
+# (x, y, z) to FLVER (x, z, y), T mirrors Z, and K puts bone Y on node X and bone Z on node -Z
+A2J_K = Matrix(((0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, -1.0)))
+A2J_T = Matrix(((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0)))
+
+
+def node_rotation(node: dict) -> Optional[Matrix]:
+    """
+    A node's world 3x3 made a rotation: X kept (made unit length), Y made perpendicular to X, Z = X x Y.
+    For a node that isn't sheared this is the world rotation with the scale taken out. None for a node
+    scaled to nothing, which has no axes.
+    """
+    m = node_world(node).to_3x3()
+    x = m.col[0].normalized()
+    y = (m.col[1] - x * x.dot(m.col[1])).normalized()
+    if x.length == 0 or y.length == 0:
+        return None
+    return Matrix((x, y, x.cross(y))).transposed()
+
+
+def game_bone_matrix(node: dict, option: str) -> Matrix:
+    """
+    The armature-space matrix a Game bone should have: rotation ``A @ R @ K^-1 @ T^-1`` (solved from
+    Armature2JSON's export, R = :func:`node_rotation`), head at the node's world position.
+    """
+    axes = axis_matrix(option)
+    # A node scaled to nothing has no axes: its bone takes the identity in place of R
+    rotation = node_rotation(node) or Matrix.Identity(3)
+    matrix = (axes @ rotation @ A2J_K.inverted() @ A2J_T.inverted()).to_4x4()
+    matrix.translation = axes @ node_world(node).translation
+    return matrix
+
+
 def sheared(node: dict, tolerance: float = 1e-4) -> bool:
     """
     Whether a node's world axes are not at right angles: its 3x3 columns, made unit length, are more than
