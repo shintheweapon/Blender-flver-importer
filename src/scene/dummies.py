@@ -105,7 +105,7 @@ def create_dummies(collection, dummies, armature, node_worlds, z_up, to_attach=T
     list of bpy.types.Object
         The empties, in dummy order.
     """
-    names = bone_names_by_node(armature) if armature is not None else []
+    names = bone_names_by_node(armature, len(node_worlds)) if armature is not None else []
     made = []
     for index, dummy in enumerate(dummies):
         empty = bpy.data.objects.new(f'Dummy_{dummy.reference_id}', None)
@@ -116,7 +116,8 @@ def create_dummies(collection, dummies, armature, node_worlds, z_up, to_attach=T
         if armature is not None:
             empty.parent = armature
             node = follow_node(dummy, len(names), to_attach)
-            if node is not None:
+            # The node a dummy follows always has a bone (bone_selection.kept_nodes keeps it)
+            if node is not None and names[node] is not None:
                 empty.parent_type = 'BONE'
                 empty.parent_bone = names[node]
         empty.matrix_world = dummy_matrix(dummy, node_worlds, z_up)

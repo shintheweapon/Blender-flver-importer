@@ -393,3 +393,60 @@ def bones_by_node(armature) -> list:
     """
     bones = {b['flver_node_index']: b for b in armature.data.bones}
     return [bones[i] for i in range(len(bones))]
+
+
+def bones_by_node_index(armature) -> dict:
+    """An armature's bones by their ``flver_node_index``; nodes without a bone are missing."""
+    return {b['flver_node_index']: b for b in armature.data.bones}
+
+
+# Bit 1 of a node's flags: SoulsFormats' FLVER.Node.NodeFlags.Disabled
+DISABLED = 1
+
+
+def used_nodes(data: dict, to_attach: bool = True, import_dummies: bool = True) -> set:
+    """
+    The nodes an import uses: those a drawn mesh's vertex follows, and those the dummies follow.
+
+    A skinned vertex follows its bone indices with a weight other than zero; a static vertex, or a
+    skinned one whose weights are all zero, follows its normal W node, else its first bone index.
+    Up to version 0x20010 bone indices go through the mesh's palette.
+    """
+    count = len(data['nodes'])
+    used = set()
+    for _, mesh in drawable_meshes(data):
+        palette = mesh['palette'] if data['version'] <= 0x20010 else []
+        for j in range(len(mesh['position'])):
+            indices = mesh['bone_indices'][j]
+            if palette:
+                indices = [palette[i] if 0 <= i < len(palette) else i for i in indices]
+            weighted = []
+            if mesh['dynamic']:
+                weighted = [i for i, w in zip(indices, mesh['bone_weights'][j]) if w != 0 and 0 <= i < count]
+            if not weighted:
+                w = mesh['normal_w'][j]
+                node = w if 0 <= w < count else indices[0]
+                weighted = [node] if 0 <= node < count else []
+            used.update(weighted)
+    if import_dummies:
+        for dummy in data['dummies']:
+            node = dummy_parent_node(data, dummy, to_attach)
+            if node is not None:
+                used.add(node)
+    return used
+
+
+def kept_nodes(data: dict, to_attach: bool = True, import_dummies: bool = True) -> set:
+    """
+    The nodes Skip Disabled Bones makes bones for: every node not Disabled, every used node,
+    and every parent of those.
+    """
+    nodes = data['nodes']
+    kept = {i for i, n in enumerate(nodes) if not n['flags'] & DISABLED}
+    kept |= used_nodes(data, to_attach, import_dummies)
+    for i in list(kept):
+        parent, steps = nodes[i]['parent'], 0
+        while 0 <= parent < len(nodes) and steps < len(nodes):
+            kept.add(parent)
+            parent, steps = nodes[parent]['parent'], steps + 1
+    return kept

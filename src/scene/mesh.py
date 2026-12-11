@@ -90,12 +90,14 @@ def node_matrices(flver_mesh, bindings, node_worlds):
 
 
 def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, armature, z_up, node_worlds,
-                custom_normals=True):
+                bindings, custom_normals=True):
     """
     Create a Blender mesh from inflated FLVER mesh data.
 
     Parameters
     ----------
+    bindings : list of list of tuple
+        The mesh's :func:`vertex_bindings`.
     node_worlds : list of mathutils.Matrix
         Each node's world matrix in FLVER space; a static mesh's vertices are
         stored in their node's space and are moved by it.
@@ -111,7 +113,6 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
     mesh_name = f"{base_name}_{material_name}"
 
     vertices = inflated_mesh.vertices
-    bindings = vertex_bindings(flver_mesh, vertices, len(flver_data.bones), flver_data.header.version)
     matrices = node_matrices(flver_mesh, bindings, node_worlds)
 
     # Create vertices with coordinate conversion
@@ -136,20 +137,23 @@ def create_mesh(base_name, collection, flver_data, flver_mesh, inflated_mesh, ar
             "Armature")).object = armature
         obj.parent = armature
 
-        # One vertex group per node, in node order, so a group's index is its node's index.
-        # Named as Blender named the bone made for that node: duplicate node names
-        # become "name.001" and so on, and the group must match.
-        for name in bone_names_by_node(armature):
-            obj.vertex_groups.new(name=name)
+        # One vertex group per node that has a bone, in node order. Named as Blender named
+        # the bone made for that node: duplicate node names become "name.001" and so on,
+        # and the group must match.
+        group_of = {}
+        for node, name in enumerate(bone_names_by_node(armature, len(flver_data.bones))):
+            if name is not None:
+                group_of[node] = obj.vertex_groups.new(name=name).index
 
-    # Apply bone weights (only if armature exists); group index = node index
+    # Apply bone weights (only if armature exists), through each node's group
     if armature is not None:
         bm = bmesh.new()
         bm.from_mesh(mesh)
         weight_layer = bm.verts.layers.deform.new()
         for vert, binding in zip(bm.verts, bindings):
             for node, weight in binding:
-                vert[weight_layer][node] = weight
+                # Every node a vertex follows has a bone (bone_selection.kept_nodes keeps it)
+                vert[weight_layer][group_of[node]] = weight
         bm.to_mesh(mesh)
         bm.free()
 

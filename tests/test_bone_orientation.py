@@ -40,7 +40,8 @@ class GameBoneTests(ImportCase):
     def test_each_game_bone_has_its_nodes_axes(self):
         for name in ('dummies', 'bones', 'static'):
             helpers.new_scene()
-            self.import_fixtures(name, bone_orientation='GAME')
+            # Every node, to compare with every node of the reading
+            self.import_fixtures(name, bone_orientation='GAME', skip_disabled_bones=False)
             data = oracle.load_fixture(name)
             far = [bone.name for bone, node in zip(oracle.bones_by_node(armature()), data['nodes'])
                    if matrix_far(bone.matrix_local.to_3x3(), oracle.game_bone_matrix(node, self.option).to_3x3())
@@ -90,7 +91,7 @@ class GameRoundTripLocalTests(unittest.TestCase):
                 helpers.new_scene()
                 folder, name = os.path.split(path)
                 bpy.ops.import_scene.flver(directory=folder, files=[{'name': name}], coordinate_system=option,
-                                           bone_orientation='GAME')
+                                           bone_orientation='GAME', skip_disabled_bones=False)
                 rig = armature()
                 rig.matrix_world = armature_world
                 space = t.space_mapping('BLENDER_WORLD', rig.matrix_world)
