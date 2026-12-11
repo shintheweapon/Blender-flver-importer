@@ -54,6 +54,14 @@ class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
         default='TIDY',
     )
 
+    skip_disabled_bones: BoolProperty(
+        name="Skip Disabled Bones",
+        translation_context=CONTEXT,
+        description="Make no bones for the nodes the file marks Disabled, unless a mesh or dummy uses them; "
+                    "off, every node becomes a bone",
+        default=True,
+    )
+
     connect_bones: BoolProperty(
         name="Connect Child Bones",
         translation_context=CONTEXT,
@@ -94,7 +102,8 @@ class FLVER_OT_importer(bpy.types.Operator, ImportHelper):
                 import_flver(file_path, z_up=z_up, connect_bones=connect_bones,
                              bone_orientation=self.bone_orientation,
                              custom_normals=self.custom_normals, import_dummies=self.import_dummies,
-                             parent_to_attach=self.parent_to_attach)
+                             parent_to_attach=self.parent_to_attach,
+                             skip_disabled_bones=self.skip_disabled_bones)
             except FlverError as error:
                 self.report_failure(file_path, pgettext_rpt(error.template).format(**error.fields))
             except Exception as error:

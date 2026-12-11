@@ -101,7 +101,9 @@ class BoneLocalTests(unittest.TestCase):
             self.skipTest(f'no "{role}" file or oracle reading on this machine')
         helpers.new_scene()
         folder, name = os.path.split(path)
-        bpy.ops.import_scene.flver(directory=folder, files=[{'name': name}], coordinate_system='Z_UP')
+        # Every node, to compare with every node of the reading
+        bpy.ops.import_scene.flver(directory=folder, files=[{'name': name}], coordinate_system='Z_UP',
+                                   skip_disabled_bones=False)
         armature = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
         self.assertEqual(len(armature.data.bones), len(data['nodes']))
         far = [bone.name for bone, node in zip(oracle.bones_by_node(armature), data['nodes'])

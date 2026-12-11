@@ -13,7 +13,7 @@ MIN_LENGTH = 0.001
 NODE_INDEX = 'flver_node_index'
 
 
-def bone_names_by_node(armature):
+def bone_names_by_node(armature, node_count):
     """
     The armature's bone names, in FLVER node order.
 
@@ -21,13 +21,15 @@ def bone_names_by_node(armature):
     ----------
     armature : bpy.types.Object
         An armature made by :func:`create_armature`.
+    node_count : int
+        The number of nodes in the file.
 
     Returns
     -------
-    list of str
-        Entry ``i`` is the name of the bone made for node ``i``.
+    list of str or None
+        Entry ``i`` is the name of the bone made for node ``i``, or None when node ``i`` has no bone.
     """
-    names = [None] * len(armature.data.bones)
+    names = [None] * node_count
     for bone in armature.data.bones:
         names[bone[NODE_INDEX]] = bone.name
     return names
@@ -42,7 +44,8 @@ def get_rotation_matrix(bone):
     )
 
 
-def create_armature(name, collection, flver_data, z_up, connect_bones=False, bone_orientation='TIDY'):
+def create_armature(name, collection, flver_data, z_up, connect_bones=False, bone_orientation='TIDY',
+                    nodes_kept=None):
     """
     Create a Blender armature from FLVER bone data.
 
@@ -54,11 +57,15 @@ def create_armature(name, collection, flver_data, z_up, connect_bones=False, bon
         connect_bones (bool): Connect single-child bones to their parent (Tidy only).
         bone_orientation (str): 'TIDY' (bones point at their children) or 'GAME' (each bone takes its
             node's own axes, as Armature2JSON exports them).
+        nodes_kept (list of int): The nodes that get a bone, in node order; None for every node.
 
     Returns:
         Object: The armature object, or None if no bones.
     """
-    if len(flver_data.bones) == 0:
+    nodes = flver_data.bones
+    if nodes_kept is None:
+        nodes_kept = list(range(len(nodes)))
+    if not nodes_kept:
         return None
 
     armature = bpy.data.objects.new(name, bpy.data.armatures.new(name))
@@ -69,14 +76,15 @@ def create_armature(name, collection, flver_data, z_up, connect_bones=False, bon
     bpy.context.view_layer.objects.active = armature
     bpy.ops.object.editmode_toggle()
 
-    # One edit bone per node, in node order (Blender renames duplicate names, e.g. "dup.001")
-    nodes = flver_data.bones
-    edit_bones = [armature.data.edit_bones.new(node.name) for node in nodes]
+    # One edit bone per kept node, in node order (Blender renames duplicate names, e.g. "dup.001")
+    edit_bones = {index: armature.data.edit_bones.new(nodes[index].name) for index in nodes_kept}
     worlds = node_world_matrices(nodes)
-    for index, (node, edit_bone, world) in enumerate(zip(nodes, edit_bones, worlds)):
+    for index, edit_bone in edit_bones.items():
+        node, world = nodes[index], worlds[index]
         # Blender keeps its own bone order (roots first), so each bone carries its node's index
         edit_bone[NODE_INDEX] = index
-        if 0 <= node.parent_index < len(nodes):
+        # A kept node's parent is kept too (bone_selection.kept_nodes)
+        if node.parent_index in edit_bones:
             edit_bone.parent = edit_bones[node.parent_index]
         # Head at the node's world position; the tail is a placeholder along the node's
         # rotated +Y (scale left out), reset by the orientation below
@@ -86,7 +94,7 @@ def create_armature(name, collection, flver_data, z_up, connect_bones=False, bon
         edit_bone.tail = convert_coordinates(tail[0], tail[1], tail[2], z_up)
 
     if bone_orientation == 'GAME':
-        orient_game(edit_bones, worlds, z_up)
+        orient_game(list(edit_bones.values()), [worlds[i] for i in edit_bones], z_up)
     else:
         orient_tidy(armature, connect_bones)
 

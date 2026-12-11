@@ -10,7 +10,6 @@ from mathutils import Matrix
 import helpers
 import oracle
 import src
-from src.scene.armature import bone_names_by_node
 from test_decoding import ImportCase
 from test_local_files import ROLES
 
@@ -52,7 +51,7 @@ def dummy_mismatches(data, option, to_attach):
     if sorted(found) != list(range(len(data['dummies']))):
         return [f'{len(found)} empties for {len(data["dummies"])} dummies']
     armature = next((o for o in bpy.data.objects if o.type == 'ARMATURE'), None)
-    names = bone_names_by_node(armature) if armature else []
+    bones = oracle.bones_by_node_index(armature) if armature else {}
     for index, dummy in enumerate(data['dummies']):
         empty = found[index]
         name = f'Dummy_{dummy["reference_id"]}'
@@ -67,7 +66,9 @@ def dummy_mismatches(data, option, to_attach):
         if matrix_far(empty.matrix_world.to_3x3(), want) > TOLERANCE:
             wrong.append(f'dummy {index}: rotation')
         node = oracle.dummy_parent_node(data, dummy, to_attach)
-        expected_parent = (armature, 'BONE', names[node]) if node is not None else (armature, 'OBJECT', '')
+        bone = bones.get(node)
+        expected_parent = (armature, 'BONE', bone.name if bone else f'no bone for node {node}') \
+            if node is not None else (armature, 'OBJECT', '')
         if (empty.parent, empty.parent_type, empty.parent_bone) != expected_parent:
             wrong.append(f'dummy {index}: parent {empty.parent_type} {empty.parent_bone}')
         raw = {k: empty.get('flver_' + k) for k in ('reference_id', 'parent', 'attach', 'flag1',

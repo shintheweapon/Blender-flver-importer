@@ -28,6 +28,9 @@ _TEXTS = {
     "Game": "原版",
     "Each bone takes its node's own axes, as Armature2JSON exports them; Connect Child Bones is not used":
         "每根骨骼使用其节点自身的轴向，与 Armature2JSON 导出时相同；不使用“连接子骨骼”",
+    "Skip Disabled Bones": "跳过禁用的骨骼",
+    "Make no bones for the nodes the file marks Disabled, unless a mesh or dummy uses them; off, every node becomes a bone":
+        "不为文件标记为禁用的节点创建骨骼（网格或 Dummy 用到的除外）；关闭则每个节点都成为骨骼",
     "Connect Child Bones": "连接子骨骼",
     ("Connect single-child bones to their parent (sets use_connect). "
      "Branching bones are unaffected. Tidy only"):
@@ -49,6 +52,7 @@ _MESSAGES = {
     messages.IMPORT_FAILED: "无法导入 {name}：{error}",
     messages.FILE_ENDS_EARLY: "文件提前结束；它可能不完整，或不是 FLVER 文件",
     messages.UNSUPPORTED_MEMBER: "顶点成员的语义为 {semantic}、存储类型为 {type}，无法读取",
+    messages.DISABLED_KEPT: "{name}：保留了 {count} 根被网格或 Dummy 使用的禁用骨骼",
 }
 
 

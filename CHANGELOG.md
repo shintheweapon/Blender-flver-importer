@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] (2026-12-11)
+
+### Added
+- A **Skip Disabled Bones** option (on by default): no bones for the nodes the file marks Disabled (node flag 1),
+  unless a mesh is weighted to them or an imported dummy follows them; those are kept with their parents, and the
+  console names the file and how many it kept. A file of only Disabled nodes and no meshes or dummies gets no armature
+
+### Changed
+- By default the armature holds only the nodes not marked Disabled, as 0.2.0 mostly did (Elden Ring parts: 16 bones
+  instead of 124, the median over the vanilla files). Untick Skip Disabled Bones for a bone per node, as in 0.3.0
+
 ## [0.3.0] (2026-12-10)
 
 ### Added
