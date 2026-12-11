@@ -123,7 +123,8 @@ class RawValueTests(ImportCase):
     def test_every_raw_value_equals_soulsformats_reading(self):
         for name in self.FIXTURES:
             helpers.new_scene()
-            self.import_fixtures(name)
+            # Every node, to compare with every node of the reading
+            self.import_fixtures(name, skip_disabled_bones=False)
             armature, objects, collection = imported()
             wrong = raw_value_mismatches(oracle.load_fixture(name), objects, armature, collection,
                                          oracle.fixture_path(name))
@@ -153,7 +154,8 @@ class RawValueLocalTests(unittest.TestCase):
                     self.skipTest(f'no "{role}" file or oracle reading on this machine')
                 helpers.new_scene()
                 folder, name = os.path.split(path)
-                bpy.ops.import_scene.flver(directory=folder, files=[{'name': name}], coordinate_system='Z_UP')
+                bpy.ops.import_scene.flver(directory=folder, files=[{'name': name}], coordinate_system='Z_UP',
+                                           skip_disabled_bones=False)
                 armature, objects, collection = imported()
                 self.assertEqual(raw_value_mismatches(data, objects, armature, collection, path), [])
 

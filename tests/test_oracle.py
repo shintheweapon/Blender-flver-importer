@@ -11,7 +11,7 @@ from src.flver.decode import inflate
 from src.flver.reader import read_flver
 
 FIXTURES = ['bones', 'degenerate', 'doubled', 'facesets', 'layouts', 'nofaces', 'palette', 'palette_new', 'precision',
-            'skinned_zero', 'speedtree', 'static', 'vertex_data', 'dummies']
+            'skinned_zero', 'speedtree', 'static', 'vertex_data', 'dummies', 'disabled', 'all_disabled']
 
 
 class FixtureTests(unittest.TestCase):

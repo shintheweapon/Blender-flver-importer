@@ -25,6 +25,8 @@ static class Fixtures
         yield return ("precision", Precision());
         yield return ("vertex_data", VertexData());
         yield return ("dummies", Dummies());
+        yield return ("disabled", Disabled());
+        yield return ("all_disabled", AllDisabled());
     }
 
     // --- building blocks ---
@@ -335,6 +337,38 @@ static class Fixtures
         f.Dummies.AddRange(dummies);
         var withBitangent = new List<(LT, LS)>(Basic) { (LT.UByte4, LS.Bitangent) };
         Mesh(f, 4, new List<int> { 0, 1, 2, 2, 1, 3 }, true, Layout(f, withBitangent.ToArray()));
+        return f;
+    }
+
+    // Disabled nodes (flag 1): one unused, and one a mesh is weighted to, whose Disabled parent it needs
+    static FLVER2 Disabled()
+    {
+        var f = New(nodes: 0);
+        f.Nodes.Add(new FLVER.Node { Name = "root", Translation = new Vector3(0, 1, 0), FirstChildIndex = 1 });
+        f.Nodes.Add(new FLVER.Node { Name = "child", ParentIndex = 0, Translation = new Vector3(0.5f, 0, 0) });
+        f.Nodes.Add(new FLVER.Node { Name = "spare", Translation = new Vector3(0, 0, 1),
+                                     Flags = FLVER.Node.NodeFlags.Disabled });
+        f.Nodes.Add(new FLVER.Node { Name = "used_parent", Translation = new Vector3(1, 0, 0), FirstChildIndex = 4,
+                                     Flags = FLVER.Node.NodeFlags.Disabled });
+        f.Nodes.Add(new FLVER.Node { Name = "used", ParentIndex = 3, Translation = new Vector3(0, 0.25f, 0),
+                                     Flags = FLVER.Node.NodeFlags.Disabled });
+        var m = Mesh(f, 4, new List<int> { 0, 1, 2, 2, 1, 3 }, true, Layout(f, Basic));
+        int[] owner = { 1, 4, 1, 4 };
+        for (int i = 0; i < 4; i++)
+        {
+            m.Vertices[i].BoneIndices[0] = owner[i]; m.Vertices[i].BoneIndices[1] = 0;
+            m.Vertices[i].BoneWeights[0] = 1; m.Vertices[i].BoneWeights[1] = 0;
+        }
+        return f;
+    }
+
+    // Only Disabled nodes, with no meshes and no dummies (as in some vanilla files)
+    static FLVER2 AllDisabled()
+    {
+        var f = New(nodes: 0);
+        f.Nodes.Add(new FLVER.Node { Name = "a", Flags = FLVER.Node.NodeFlags.Disabled });
+        f.Nodes.Add(new FLVER.Node { Name = "b", Translation = new Vector3(0, 1, 0),
+                                     Flags = FLVER.Node.NodeFlags.Disabled });
         return f;
     }
 

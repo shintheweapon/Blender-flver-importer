@@ -6,6 +6,7 @@ import unittest
 import bpy
 
 import helpers
+import oracle
 import src
 
 
@@ -22,19 +23,29 @@ class WeaponImportTests(unittest.TestCase):
     def tearDown(self):
         src.unregister()
 
-    def test_one_armature_with_every_node_and_six_meshes_in_a_collection_named_after_the_file(self):
+    def import_weapon(self, **options):
         folder, name = os.path.split(self.path)
-        result = bpy.ops.import_scene.flver(directory=folder, files=[{'name': name}])
+        result = bpy.ops.import_scene.flver(directory=folder, files=[{'name': name}], **options)
         self.assertEqual(result, {'FINISHED'})
-        stem = os.path.splitext(name)[0]
-        collection = bpy.data.collections[stem]
+        collection = bpy.data.collections[os.path.splitext(name)[0]]
         armatures = [o for o in collection.objects if o.type == 'ARMATURE']
         meshes = [o for o in collection.objects if o.type == 'MESH']
-        # SoulsFormats reads 6 meshes and 36 nodes (all roots) in this file. Before the bone fix
-        # the importer kept 3 bones, and this test held that count; it now holds the file's.
         self.assertEqual(len(armatures), 1)
-        self.assertEqual(len(armatures[0].data.bones), 36)
         self.assertEqual(len(meshes), 6)
+        return armatures[0]
+
+    def test_by_default_one_armature_with_the_nodes_not_disabled_and_six_meshes_in_a_collection(self):
+        # SoulsFormats reads 6 meshes and 36 nodes (all roots) in this file, 3 of them not Disabled:
+        # the 3 bones importers before 0.3.0 made
+        data = oracle.load_local('weapon')
+        if data is None:
+            self.skipTest('no "weapon" oracle reading on this machine')
+        expected = oracle.kept_nodes(data)
+        self.assertEqual(len(expected), 3)
+        self.assertEqual(set(oracle.bones_by_node_index(self.import_weapon())), expected)
+
+    def test_with_skip_disabled_bones_off_every_node_is_a_bone(self):
+        self.assertEqual(len(self.import_weapon(skip_disabled_bones=False).data.bones), 36)
 
 
 if __name__ == '__main__':

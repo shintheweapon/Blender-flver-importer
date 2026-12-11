@@ -7,6 +7,8 @@ A Blender addon for importing FLVER model files from FromSoftware games. This is
 - Direct `.flver` file import
 - Blender 4.2+ extension (uses `blender_manifest.toml`, no legacy `bl_info`)
 - Armature/rig import with bone weights
+- **Skip Disabled Bones** (on by default): no bones for the nodes the file marks Disabled, which parts keep but don't
+  use, unless a mesh or dummy uses them; off, every node becomes a bone
 - The file's vertex normals as custom normals
 - Every UV set (UV maps `UVMap`, `UVMap.001` ...; sets past Blender's 8 UV maps as `flver_uv_8` and up)
 - Vertex colours as colour attributes (`Color`, `Color.001` ...)
@@ -61,12 +63,15 @@ A Blender addon for importing FLVER model files from FromSoftware games. This is
 3. Select the **Bone Orientation**:
    - **Tidy** (default) - each bone points at its children, a leaf follows its parent, and rolls face up
    - **Game** - each bone takes its node's own axes, as Armature2JSON exports them (Connect Child Bones is not used)
-4. Optionally toggle **Connect Child Bones**: connects single-child bones to their parent for a cleaner rig display (enabled by default; branching bones are unaffected; Tidy only)
-5. Optionally toggle **Custom Normals**: uses the file's vertex normals (enabled by default); off, Blender computes
+4. Optionally toggle **Skip Disabled Bones** (enabled by default): makes no bones for the nodes the file marks
+   Disabled, unless a mesh is weighted to them or a dummy follows them (the console then names the file and how many
+   it kept); off, every node becomes a bone
+5. Optionally toggle **Connect Child Bones**: connects single-child bones to their parent for a cleaner rig display (enabled by default; branching bones are unaffected; Tidy only)
+6. Optionally toggle **Custom Normals**: uses the file's vertex normals (enabled by default); off, Blender computes
    smooth normals from the faces
-6. Optionally toggle **Import Dummies** (enabled by default) and **Parent to Attach Bone**: each dummy follows its
+7. Optionally toggle **Import Dummies** (enabled by default) and **Parent to Attach Bone**: each dummy follows its
    attach bone (enabled by default); off, its parent bone
-7. Select one or multiple `.flver` files to import
+8. Select one or multiple `.flver` files to import
 
 ## Removed Features
 
